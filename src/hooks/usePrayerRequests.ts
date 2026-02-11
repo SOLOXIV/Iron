@@ -1,0 +1,242 @@
+import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
+import { supabase } from '../lib/supabase';
+import type { PrayerRequest, PrayerRequestStatus } from '../types/database';
+
+const MY_REQUESTS_PAGE_SIZE = 20;
+
+export function usePrayerRequestsForOwner(ownerId: string | undefined, options?: { archived?: boolean }) {
+  const archived = options?.archived ?? false;
+  return useQuery({
+    queryKey: ['prayer-requests', ownerId, archived],
+    queryFn: async (): Promise<PrayerRequest[]> => {
+      if (!ownerId) return [];
+      const q = supabase
+        .from('prayer_requests')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .eq('is_archived', archived)
+        .order('created_at', { ascending: false });
+      const { data, error } = await q;
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: !!ownerId,
+  });
+}
+
+export function useMyPrayerRequestsInfinite(ownerId: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: ['prayer-requests-mine', ownerId],
+    queryFn: async ({ pageParam = 0 }): Promise<PrayerRequest[]> => {
+      if (!ownerId) return [];
+      const from = pageParam * MY_REQUESTS_PAGE_SIZE;
+      const to = from + MY_REQUESTS_PAGE_SIZE - 1;
+      const { data, error } = await supabase
+        .from('prayer_requests')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .eq('is_archived', false)
+        .order('created_at', { ascending: false })
+        .range(from, to);
+      if (error) throw error;
+      return data ?? [];
+    },
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length < MY_REQUESTS_PAGE_SIZE ? undefined : allPages.length,
+    initialPageParam: 0,
+    enabled: !!ownerId,
+  });
+}
+
+export function useActivePrayerRequestsForOwner(ownerId: string | undefined) {
+  const q = usePrayerRequestsForOwner(ownerId, { archived: false });
+  const active = (q.data ?? []).filter(
+    (r) =>
+      !r.is_archived &&
+      (r.status === 'active' || r.status === 'still_waiting' || r.status === 'changed') &&
+      (!r.end_date || new Date(r.end_date) >= new Date())
+  );
+  return { ...q, data: active };
+}
+
+export function usePrayerRequestsForPerson(ownerId: string | undefined) {
+  return usePrayerRequestsForOwner(ownerId, { archived: false });
+}
+
+export function useCreatePrayerRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      owner_id: string;
+      created_by_id: string;
+      title: string;
+      description?: string | null;
+      start_date: string;
+      end_date?: string | null;
+      status?: PrayerRequestStatus;
+    }) => {
+      const { data, error } = await supabase.from('prayer_requests').insert(payload).select().single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['prayer-requests'] });
+      qc.invalidateQueries({ queryKey: ['prayer-requests-mine'] });
+      qc.invalidateQueries({ queryKey: ['home-feed'] });
+    },
+  });
+}
+
+export function useUpdatePrayerRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, updates }: { id: string; updates: Partial<PrayerRequest> }) => {
+      const { data, error } = await supabase.from('prayer_requests').update(updates).eq('id', id).select().single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['prayer-requests'] });
+      qc.invalidateQueries({ queryKey: ['prayer-requests-mine'] });
+    },
+  });
+}
+
+export function useSinglePrayerRequest(requestId: string | undefined) {
+  return useQuery({
+    queryKey: ['prayer-request', requestId],
+    queryFn: async () => {
+      if (!requestId) return null;
+      const { data, error } = await supabase.from('prayer_requests').select('*').eq('id', requestId).single();
+      if (error) throw error;
+      return data as PrayerRequest;
+    },
+    enabled: !!requestId,
+  });
+}
+
+export function useActivePrayerRequestsForOwners(ownerIds: string[]) {
+  return useQuery({
+    queryKey: ['prayer-requests-owners', ownerIds.sort().join(',')],
+    queryFn: async (): Promise<PrayerRequest[]> => {
+      if (ownerIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from('prayer_requests')
+        .select('*')
+        .in('owner_id', ownerIds)
+        .eq('is_archived', false)
+        .in('status', ['active', 'still_waiting', 'changed'])
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      const now = new Date();
+      return (data ?? []).filter((r) => !r.end_date || new Date(r.end_date) >= now);
+    },
+    enabled: ownerIds.length > 0,
+  });
+}
+
+export interface FeedPrayerRequest extends PrayerRequest {
+  owner_name: string;
+  owner_first_name: string;
+  owner_last_name: string;
+  created_by_name: string;
+}
+
+const HOME_FEED_PAGE_SIZE = 15;
+
+export function useHomeFeed(connectionOwnerIds: string[]) {
+  return useQuery({
+    queryKey: ['home-feed', connectionOwnerIds.sort().join(',')],
+    queryFn: async (): Promise<FeedPrayerRequest[]> => {
+      if (connectionOwnerIds.length === 0) return [];
+      const { data: requests, error } = await supabase
+        .from('prayer_requests')
+        .select('*')
+        .in('owner_id', connectionOwnerIds)
+        .eq('is_archived', false)
+        .in('status', ['active', 'still_waiting', 'changed'])
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      const now = new Date();
+      const filtered = (requests ?? []).filter((r) => !r.end_date || new Date(r.end_date) >= now);
+      const profileIds = new Set<string>();
+      filtered.forEach((r) => {
+        profileIds.add(r.owner_id);
+        profileIds.add(r.created_by_id);
+      });
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, first_name, last_name')
+        .in('id', [...profileIds]);
+      const nameBy = new Map<string, string>();
+      const ownerNamesBy = new Map<string, { first_name: string; last_name: string }>();
+      (profiles ?? []).forEach((p: any) => {
+        nameBy.set(p.id, `${p.first_name} ${p.last_name}`);
+        ownerNamesBy.set(p.id, { first_name: p.first_name, last_name: p.last_name });
+      });
+      return filtered.map((r) => {
+        const owner = ownerNamesBy.get(r.owner_id);
+        return {
+          ...r,
+          owner_name: nameBy.get(r.owner_id) ?? 'Someone',
+          owner_first_name: owner?.first_name ?? '',
+          owner_last_name: owner?.last_name ?? '',
+          created_by_name: nameBy.get(r.created_by_id) ?? 'Someone',
+        };
+      });
+    },
+    enabled: connectionOwnerIds.length > 0,
+  });
+}
+
+export function useHomeFeedInfinite(connectionOwnerIds: string[]) {
+  return useInfiniteQuery({
+    queryKey: ['home-feed-infinite', connectionOwnerIds.sort().join(',')],
+    queryFn: async ({ pageParam = 0 }): Promise<FeedPrayerRequest[]> => {
+      if (connectionOwnerIds.length === 0) return [];
+      const from = pageParam * HOME_FEED_PAGE_SIZE;
+      const to = from + HOME_FEED_PAGE_SIZE - 1;
+      const { data: requests, error } = await supabase
+        .from('prayer_requests')
+        .select('*')
+        .in('owner_id', connectionOwnerIds)
+        .eq('is_archived', false)
+        .in('status', ['active', 'still_waiting', 'changed'])
+        .order('created_at', { ascending: false })
+        .range(from, to);
+      if (error) throw error;
+      const now = new Date();
+      const filtered = (requests ?? []).filter((r) => !r.end_date || new Date(r.end_date) >= now);
+      const profileIds = new Set<string>();
+      filtered.forEach((r) => {
+        profileIds.add(r.owner_id);
+        profileIds.add(r.created_by_id);
+      });
+      if (profileIds.size === 0) return filtered.map((r) => ({ ...r, owner_name: 'Someone', owner_first_name: '', owner_last_name: '', created_by_name: 'Someone' }));
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, first_name, last_name')
+        .in('id', [...profileIds]);
+      const nameBy = new Map<string, string>();
+      const ownerNamesBy = new Map<string, { first_name: string; last_name: string }>();
+      (profiles ?? []).forEach((p: any) => {
+        nameBy.set(p.id, `${p.first_name} ${p.last_name}`);
+        ownerNamesBy.set(p.id, { first_name: p.first_name, last_name: p.last_name });
+      });
+      return filtered.map((r) => {
+        const owner = ownerNamesBy.get(r.owner_id);
+        return {
+          ...r,
+          owner_name: nameBy.get(r.owner_id) ?? 'Someone',
+          owner_first_name: owner?.first_name ?? '',
+          owner_last_name: owner?.last_name ?? '',
+          created_by_name: nameBy.get(r.created_by_id) ?? 'Someone',
+        };
+      });
+    },
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length < HOME_FEED_PAGE_SIZE ? undefined : allPages.length,
+    initialPageParam: 0,
+    enabled: connectionOwnerIds.length > 0,
+  });
+}

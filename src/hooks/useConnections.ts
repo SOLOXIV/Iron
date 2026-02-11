@@ -1,0 +1,66 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '../lib/supabase';
+import type { Connection, ProfilePublic, ConnectionWithProfile } from '../types/database';
+
+export function useConnections(userId: string | undefined) {
+  const q = useQuery({
+    queryKey: ['connections', userId],
+    queryFn: async (): Promise<ConnectionWithProfile[]> => {
+      if (!userId) return [];
+      const { data, error } = await supabase
+        .from('connections')
+        .select(`
+          *,
+          requester:profiles!requester_id(id, first_name, last_name, username, avatar_url),
+          recipient:profiles!recipient_id(id, first_name, last_name, username, avatar_url)
+        `)
+        .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`);
+      if (error) throw error;
+      return (data ?? []).map((row: any) => {
+        const other = row.requester_id === userId ? row.recipient : row.requester;
+        return { ...row, other: other as ProfilePublic };
+      });
+    },
+    enabled: !!userId,
+  });
+  return q;
+}
+
+export function useAcceptedConnections(userId: string | undefined) {
+  const { data: connections, ...rest } = useConnections(userId);
+  const accepted = (connections ?? []).filter((c) => c.status === 'accepted');
+  return { data: accepted, ...rest };
+}
+
+export function useSendConnectionRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ recipientId, requesterId }: { recipientId: string; requesterId: string }) => {
+      const { data, error } = await supabase.from('connections').insert({
+        requester_id: requesterId,
+        recipient_id: recipientId,
+        status: 'pending',
+      }).select().single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['connections'] });
+    },
+  });
+}
+
+export function useRespondToConnectionRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ connectionId, status }: { connectionId: string; status: 'accepted' | 'declined' }) => {
+      const { data, error } = await supabase.from('connections').update({ status }).eq('id', connectionId).select().single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['connections'] });
+      qc.invalidateQueries({ queryKey: ['inbox-all'] });
+    },
+  });
+}

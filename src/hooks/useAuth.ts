@@ -1,0 +1,82 @@
+import { useEffect, useState } from 'react';
+import { Session, User } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabase';
+import type { Profile } from '../types/database';
+
+export function useAuth() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data: { session: s } }) => {
+      setSession(s);
+      if (s?.user?.id) {
+        let p = await fetchProfile(s.user.id);
+        if (!p) {
+          await ensureProfile(s.user);
+          p = await fetchProfile(s.user.id);
+        }
+        setProfile(p);
+      } else {
+        setProfile(null);
+      }
+      setLoading(false);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (_event, s) => {
+        setSession(s);
+        if (s?.user?.id) {
+          let p = await fetchProfile(s.user.id);
+          if (!p) {
+            await ensureProfile(s.user);
+            p = await fetchProfile(s.user.id);
+          }
+          setProfile(p);
+        } else {
+          setProfile(null);
+        }
+        setLoading(false);
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  return { session, profile, loading, userId: session?.user?.id };
+}
+
+async function fetchProfile(userId: string): Promise<Profile | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .single();
+  if (error) return null;
+  return data as Profile;
+}
+
+/** Create profile row if missing (fixes owner_id FK when user was created without a profile). */
+async function ensureProfile(user: User): Promise<void> {
+  const meta = user.user_metadata ?? {};
+  const email = user.email ?? '';
+  const first = (meta.first_name ?? meta.name ?? 'User').toString().trim() || 'User';
+  const last = (meta.last_name ?? '').toString().trim() || '';
+  let username = (meta.username ?? '').toString().trim().toLowerCase();
+  if (!username) {
+    const local = email.split('@')[0] ?? 'user';
+    username = local.replace(/[^a-z0-9_]/gi, '').toLowerCase().slice(0, 16) || 'user';
+    username = username + '_' + user.id.replace(/-/g, '').slice(0, 8);
+  }
+  await supabase.from('profiles').upsert(
+    {
+      id: user.id,
+      email: email || user.id + '@temp.local',
+      first_name: first,
+      last_name: last,
+      username,
+    },
+    { onConflict: 'id' }
+  );
+}

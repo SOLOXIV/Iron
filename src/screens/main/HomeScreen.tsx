@@ -1,0 +1,263 @@
+import React from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { MainStackParamList } from '../../navigation/types';
+import type { ProfilePublic } from '../../types/database';
+import { useAuth } from '../../hooks/useAuth';
+import { useAcceptedConnections } from '../../hooks/useConnections';
+import { useHomeFeedInfinite, type FeedPrayerRequest } from '../../hooks/usePrayerRequests';
+import { useCreatePrayerEvent } from '../../hooks/usePrayerEvents';
+import { EmptyState, CardSkeleton, Button } from '../../components';
+import { useToast } from '../../context/ToastContext';
+import { colors, typography } from '../../theme';
+
+type Nav = NativeStackNavigationProp<MainStackParamList, 'MainTabs'>;
+
+function formatFeedDate(iso: string) {
+  const d = new Date(iso);
+  const now = new Date();
+  const diff = now.getTime() - d.getTime();
+  if (diff < 86400000) return 'Today';
+  if (diff < 172800000) return 'Yesterday';
+  if (diff < 604800000) return d.toLocaleDateString(undefined, { weekday: 'long' });
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+export function HomeScreen() {
+  const navigation = useNavigation<Nav>();
+  const { userId } = useAuth();
+  const { data: connections = [], isLoading: loadingConn } = useAcceptedConnections(userId);
+  const connectionOwnerIds = (connections ?? []).map((c) => c.other.id);
+  const {
+    data,
+    isLoading: loadingFeed,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useHomeFeedInfinite(connectionOwnerIds);
+
+  const feedItems = (data?.pages ?? []).flat();
+  const loading = loadingConn || loadingFeed;
+  const count = feedItems.length;
+
+  const openAddSomeone = () => {
+    navigation.getParent()?.navigate('AddPeople');
+  };
+
+  const openCreateRequest = () => {
+    navigation.getParent()?.navigate('MainTabs', { screen: 'Create' });
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.header}>Today</Text>
+        <Text style={styles.subheader}>People are counting on your prayers today.</Text>
+        <View style={styles.list}>
+          <CardSkeleton />
+          <CardSkeleton />
+          <CardSkeleton />
+        </View>
+      </View>
+    );
+  }
+
+  if (!connections?.length) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.header}>Today</Text>
+        <EmptyState
+          title="No connections yet"
+          message="Add someone to pray for and to pray for you."
+          actionLabel="Add someone"
+          onAction={openAddSomeone}
+        />
+      </View>
+    );
+  }
+
+  if (feedItems.length === 0) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.header}>Today</Text>
+        <Text style={styles.subheader}>0 people are counting on your prayers today.</Text>
+        <EmptyState
+          title="No active requests"
+          message="Ask for prayer or create a request for someone you're connected with."
+          actionLabel="Create request"
+          onAction={openCreateRequest}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.header}>Today</Text>
+      <Text style={styles.subheader}>
+        {count} {count === 1 ? 'person is' : 'people are'} counting on your prayers today.
+      </Text>
+      <FlatList
+        data={feedItems}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        renderItem={({ item }) => (
+          <PrayerCard item={item} userId={userId!} navigation={navigation} />
+        )}
+        onEndReached={() => {
+          if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+        }}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          isFetchingNextPage ? (
+            <View style={styles.footerLoader}>
+              <ActivityIndicator size="small" color={colors.primary} />
+            </View>
+          ) : null
+        }
+      />
+    </View>
+  );
+}
+
+function PrayerCard({
+  item,
+  userId,
+  navigation,
+}: {
+  item: FeedPrayerRequest;
+  userId: string;
+  navigation: Nav;
+}) {
+  const { show } = useToast();
+  const createPrayerEvent = useCreatePrayerEvent(item.owner_name, item.title);
+  const addedByLine = item.owner_id !== item.created_by_id
+    ? `Added by ${item.created_by_name}`
+    : null;
+
+  const ownerAsProfile: ProfilePublic = {
+    id: item.owner_id,
+    first_name: item.owner_first_name,
+    last_name: item.owner_last_name,
+    username: '',
+    avatar_url: null,
+  };
+
+  const handlePrayingForYou = async () => {
+    try {
+      await createPrayerEvent.mutateAsync({
+        prayer_request_id: item.id,
+        prayed_for_user_id: item.owner_id,
+        prayed_by_user_id: userId,
+        type: 'tap',
+      });
+      show('Prayer sent. They’ve been notified.', 'success');
+    } catch {
+      show('Something went wrong', 'error');
+    }
+  };
+
+  const handleVoicePrayer = () => {
+    createPrayerEvent
+      .mutateAsync({
+        prayer_request_id: item.id,
+        prayed_for_user_id: item.owner_id,
+        prayed_by_user_id: userId,
+        type: 'voice',
+      })
+      .then((event: { id: string }) => {
+        navigation.navigate('VoicePrayer', {
+          person: ownerAsProfile,
+          request: item,
+          prayerEventId: event.id,
+        });
+      })
+      .catch(() => show('Could not start voice prayer', 'error'));
+  };
+
+  return (
+    <View style={styles.prayerCardBox}>
+      <View style={styles.prayerCardInner}>
+        <Text style={styles.prayerTitle}>{item.title}</Text>
+        {item.description ? (
+          <Text style={styles.prayerDescription}>{item.description}</Text>
+        ) : null}
+        <Text style={styles.captionText}>
+          For {item.owner_name}
+          {addedByLine ? ` · ${addedByLine}` : ''}
+          {' · '}{formatFeedDate(item.created_at)}
+        </Text>
+        <View style={styles.cardActions}>
+          <Button
+            title="Praying for You"
+            onPress={handlePrayingForYou}
+            loading={createPrayerEvent.isPending}
+            style={styles.prayButton}
+          />
+          <Button
+            title="Voice prayer"
+            variant="secondary"
+            onPress={handleVoicePrayer}
+            style={styles.prayButton}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  header: {
+    fontSize: typography.sizes.xxl,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+  },
+  subheader: {
+    fontSize: typography.sizes.base,
+    color: colors.textSecondary,
+    paddingHorizontal: 24,
+    paddingTop: 4,
+    paddingBottom: 16,
+  },
+  list: { padding: 24, paddingTop: 8, paddingBottom: 48 },
+  footerLoader: { paddingVertical: 16, alignItems: 'center' },
+  prayerCardBox: {
+    marginBottom: 16,
+    backgroundColor: colors.prayerCardBg,
+    borderRadius: 12,
+    minHeight: 180,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  prayerCardInner: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prayerTitle: {
+    fontSize: typography.sizes.lg,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
+    textAlign: 'center',
+  },
+  prayerDescription: {
+    fontSize: typography.sizes.base,
+    color: colors.textSecondary,
+    marginTop: 8,
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  captionText: {
+    fontSize: typography.sizes.sm,
+    color: colors.textMuted,
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  cardActions: { flexDirection: 'row', gap: 12, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' },
+  prayButton: { flex: 1, minWidth: 120 },
+});

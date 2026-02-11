@@ -1,0 +1,72 @@
+import React from 'react';
+import { TouchableOpacity } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Ionicons } from '@expo/vector-icons';
+import type { MainTabParamList } from './types';
+import { HomeScreen } from '../screens/main/HomeScreen';
+import { PeopleScreen } from '../screens/main/PeopleScreen';
+import { CreateScreen } from '../screens/main/CreateScreen';
+import { SettingsScreen } from '../screens/main/SettingsScreen';
+import { colors, typography } from '../theme';
+
+const Tab = createBottomTabNavigator<MainTabParamList>();
+
+function InboxHeaderButton() {
+  const navigation = useNavigation();
+  return (
+    <TouchableOpacity
+      onPress={() => (navigation.getParent() as any)?.navigate('Inbox')}
+      style={{ marginRight: 16 }}
+      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+    >
+      <Ionicons name="mail-outline" size={24} color={colors.primary} />
+    </TouchableOpacity>
+  );
+}
+
+function AddPeopleHeaderButton() {
+  const navigation = useNavigation();
+  return (
+    <TouchableOpacity
+      onPress={() => (navigation.getParent() as any)?.navigate('AddPeople')}
+      style={{ marginRight: 16 }}
+      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+    >
+      <Ionicons name="add" size={28} color={colors.primary} />
+    </TouchableOpacity>
+  );
+}
+
+export function MainTabNavigator() {
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.surface },
+        headerTitleStyle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text },
+        headerShadowVisible: false,
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
+        tabBarLabelStyle: { fontSize: typography.sizes.xs },
+      }}
+    >
+      <Tab.Screen
+        name="Home"
+        component={HomeScreen}
+        options={{ title: 'Today', tabBarLabel: 'Home', headerRight: InboxHeaderButton }}
+      />
+      <Tab.Screen
+        name="People"
+        component={PeopleScreen}
+        options={{ title: 'People', tabBarLabel: 'People', headerRight: AddPeopleHeaderButton }}
+      />
+      <Tab.Screen
+        name="Create"
+        component={CreateScreen}
+        options={{ title: 'Create request', tabBarLabel: 'Prayers' }}
+      />
+      <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings', tabBarLabel: 'Settings' }} />
+    </Tab.Navigator>
+  );
+}
