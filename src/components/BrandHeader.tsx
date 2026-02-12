@@ -4,23 +4,31 @@ import { colors, typography } from '../theme';
 
 const APP_ICON = require('../../Iron_Icon.png');
 
+const ICON_SIZES = { banner: 28, medium: 28, large: 36 } as const;
+
 interface BrandHeaderProps {
   title: string;
-  /** Optional: default is large (for main page headers) */
-  size?: 'large' | 'medium';
+  /** banner = nav header bar, medium/large = in content */
+  size?: 'banner' | 'medium' | 'large';
 }
 
 export function BrandHeader({ title, size = 'large' }: BrandHeaderProps) {
-  const isLarge = size === 'large';
+  const iconSize = ICON_SIZES[size === 'banner' ? 'banner' : size];
+  const titleStyle =
+    size === 'banner' ? styles.titleBanner :
+    size === 'medium' ? styles.titleMedium :
+    styles.titleLarge;
   return (
     <View style={styles.row}>
-      <Image
-        source={APP_ICON}
-        style={isLarge ? styles.iconLarge : styles.iconMedium}
-        resizeMode="contain"
-        accessibilityLabel="Iron app icon"
-      />
-      <Text style={isLarge ? styles.titleLarge : styles.titleMedium}>{title}</Text>
+      <View style={[styles.iconWrap, { width: iconSize, height: iconSize, borderRadius: iconSize / 2 }]}>
+        <Image
+          source={APP_ICON}
+          style={{ width: iconSize, height: iconSize }}
+          resizeMode="cover"
+          accessibilityLabel="Iron app icon"
+        />
+      </View>
+      <Text style={titleStyle}>{title}</Text>
     </View>
   );
 }
@@ -29,15 +37,15 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
-  iconLarge: {
-    width: 36,
-    height: 36,
+  iconWrap: {
+    overflow: 'hidden',
   },
-  iconMedium: {
-    width: 28,
-    height: 28,
+  titleBanner: {
+    fontSize: typography.sizes.lg,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
   },
   titleLarge: {
     fontSize: 28,

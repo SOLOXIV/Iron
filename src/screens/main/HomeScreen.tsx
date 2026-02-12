@@ -10,7 +10,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAcceptedConnections } from '../../hooks/useConnections';
 import { useHomeFeedInfinite, type FeedPrayerRequest } from '../../hooks/usePrayerRequests';
 import { useCreatePrayerEvent } from '../../hooks/usePrayerEvents';
-import { EmptyState, CardSkeleton, Button, StatusPill, BrandHeader } from '../../components';
+import { EmptyState, CardSkeleton, Button, StatusPill } from '../../components';
 import { useToast } from '../../context/ToastContext';
 import { colors, typography } from '../../theme';
 
@@ -55,9 +55,6 @@ export function HomeScreen() {
     return (
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
         <View style={styles.container}>
-          <View style={styles.headerWrap}>
-            <BrandHeader title="Iron" />
-          </View>
           <Text style={styles.subheader}>People are counting on your prayers today.</Text>
           <View style={styles.list}>
             <CardSkeleton />
@@ -73,9 +70,6 @@ export function HomeScreen() {
     return (
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
         <View style={styles.container}>
-          <View style={styles.headerWrap}>
-            <BrandHeader title="Iron" />
-          </View>
           <EmptyState
             title="No connections yet"
             message="Add someone to pray for and to pray for you."
@@ -91,9 +85,6 @@ export function HomeScreen() {
     return (
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
         <View style={styles.container}>
-          <View style={styles.headerWrap}>
-            <BrandHeader title="Iron" />
-          </View>
           <Text style={styles.subheader}>0 people are counting on your prayers today.</Text>
           <EmptyState
             title="No active requests"
@@ -109,9 +100,6 @@ export function HomeScreen() {
   return (
     <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
       <View style={styles.container}>
-        <View style={styles.headerWrap}>
-          <BrandHeader title="Iron" />
-        </View>
         <Text style={styles.subheader}>
           {count} {count === 1 ? 'person is' : 'people are'} counting on your prayers today.
         </Text>
@@ -234,11 +222,9 @@ function PrayerCard({
 const styles = StyleSheet.create({
   background: { flex: 1 },
   container: { flex: 1 },
-  headerWrap: {
+  subheader: {
     paddingHorizontal: 24,
     paddingTop: 16,
-  },
-  subheader: {
     fontSize: typography.sizes.base,
     color: colors.textSecondary,
     paddingHorizontal: 24,

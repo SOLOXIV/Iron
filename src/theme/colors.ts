@@ -1,15 +1,15 @@
 /**
  * Calm, minimalist, reverent palette.
- * No bright gamified colors.
+ * Softer khaki for surfaces and banners.
  */
 export const colors = {
-  // Neutrals
-  background: '#FAFAF9',
-  surface: '#FFFFFF',
-  surfaceSubtle: '#F5F5F4',
+  // Neutrals – softer khaki
+  background: '#F5F0E8',
+  surface: '#EDE9E0',
+  surfaceSubtle: '#E5E0D6',
 
   // Borders
-  border: '#E7E5E4',
+  border: '#D9D4CA',
   borderFocus: '#A8A29E',
 
   // Text
@@ -40,5 +40,5 @@ export const colors = {
   pillChanged: '#E0E7FF',
 
   // Prayer card box
-  prayerCardBg: '#F5F3ED',
+  prayerCardBg: '#E8E4DA',
 } as const;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { TouchableOpacity } from 'react-native';
+import { TouchableOpacity, Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +8,28 @@ import { HomeScreen } from '../screens/main/HomeScreen';
 import { PeopleScreen } from '../screens/main/PeopleScreen';
 import { CreateScreen } from '../screens/main/CreateScreen';
 import { SettingsScreen } from '../screens/main/SettingsScreen';
+import { BrandHeader } from '../components/BrandHeader';
 import { colors, typography } from '../theme';
+
+const headerElevation = Platform.select({
+  ios: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+  },
+  android: { elevation: 4 },
+});
+
+const tabBarElevation = Platform.select({
+  ios: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+  },
+  android: { elevation: 4 },
+});
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -42,10 +63,10 @@ export function MainTabNavigator() {
   return (
     <Tab.Navigator
       screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
+        headerStyle: { backgroundColor: colors.surface, ...headerElevation },
         headerTitleStyle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text },
         headerShadowVisible: false,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, ...tabBarElevation },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: typography.sizes.xs },
@@ -54,12 +75,20 @@ export function MainTabNavigator() {
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        options={{ title: 'Iron', tabBarLabel: 'Home', headerRight: InboxHeaderButton }}
+        options={{
+          headerTitle: () => <BrandHeader title="Iron" size="banner" />,
+          tabBarLabel: 'Home',
+          headerRight: InboxHeaderButton,
+        }}
       />
       <Tab.Screen
         name="People"
         component={PeopleScreen}
-        options={{ title: 'Community', tabBarLabel: 'Community', headerRight: AddPeopleHeaderButton }}
+        options={{
+          headerTitle: () => <BrandHeader title="Community" size="banner" />,
+          tabBarLabel: 'Community',
+          headerRight: AddPeopleHeaderButton,
+        }}
       />
       <Tab.Screen
         name="Create"

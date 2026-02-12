@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { MainStackParamList } from './types';
 import { MainTabNavigator } from './MainTabNavigator';
@@ -9,13 +10,23 @@ import { AddPeopleScreen } from '../screens/AddPeopleScreen';
 import { PrayerRequestDetailScreen } from '../screens/PrayerRequestDetailScreen';
 import { colors, typography } from '../theme';
 
+const headerElevation = Platform.select({
+  ios: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+  },
+  android: { elevation: 4 },
+});
+
 const Stack = createNativeStackNavigator<MainStackParamList>();
 
 export function MainStackNavigator() {
   return (
     <Stack.Navigator
       screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
+        headerStyle: { backgroundColor: colors.surface, ...headerElevation },
         headerTitleStyle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text },
         headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.background },

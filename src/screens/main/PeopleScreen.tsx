@@ -9,7 +9,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useConnections } from '../../hooks/useConnections';
 import { useActivePrayerRequestsForOwners } from '../../hooks/usePrayerRequests';
 import { useRespondToConnectionRequest } from '../../hooks/useConnections';
-import { Card, EmptyState, Button, BrandHeader } from '../../components';
+import { Card, EmptyState, Button } from '../../components';
 import { colors, typography } from '../../theme';
 import type { ConnectionWithProfile } from '../../types/database';
 
@@ -52,9 +52,6 @@ export function PeopleScreen() {
     return (
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
         <View style={styles.container}>
-          <View style={styles.headerWrap}>
-            <BrandHeader title="Community" size="medium" />
-          </View>
           <EmptyState title="Loading…" message="" />
         </View>
       </ImageBackground>
@@ -64,9 +61,6 @@ export function PeopleScreen() {
   return (
     <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
       <View style={styles.container}>
-        <View style={styles.headerWrap}>
-          <BrandHeader title="Community" size="medium" />
-        </View>
         {pendingIncoming.length > 0 && (
         <>
           <Text style={styles.sectionTitle}>Pending requests</Text>
@@ -121,7 +115,6 @@ export function PeopleScreen() {
 const styles = StyleSheet.create({
   background: { flex: 1 },
   container: { flex: 1 },
-  headerWrap: { paddingHorizontal: 24, paddingTop: 16, marginBottom: 8 },
   sectionTitle: { fontSize: typography.sizes.sm, fontWeight: typography.weights.semibold, color: colors.textSecondary, paddingHorizontal: 24, marginTop: 16, marginBottom: 8 },
   list: { padding: 24, paddingTop: 0 },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
