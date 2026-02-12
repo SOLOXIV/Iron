@@ -6,7 +6,7 @@ import type { MainStackParamList } from '../navigation/types';
 import { Audio } from 'expo-av';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
-import { notifyRecipientPrayed } from '../lib/api';
+import { notifyRecipientPrayed, uploadVoicePrayerFile } from '../lib/api';
 import { Button } from '../components';
 import { useToast } from '../context/ToastContext';
 import { colors, typography } from '../theme';
@@ -91,21 +91,8 @@ export function VoicePrayerScreen() {
       const response = await fetch(recordingUri);
       const arrayBuffer = await response.arrayBuffer();
 
-      const { data: signData, error: signError } = await supabase.storage
-        .from('voice-prayers')
-        .createSignedUploadUrl(path, { upsert: true });
-      if (signError) throw signError;
-      if (!signData?.signedUrl || !signData?.token) throw new Error('No signed URL');
-
-      const uploadResponse = await fetch(signData.signedUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'audio/mp4' },
-        body: arrayBuffer,
-      });
-      if (!uploadResponse.ok) {
-        const errText = await uploadResponse.text();
-        throw new Error(errText || `Upload ${uploadResponse.status}`);
-      }
+      const { error: uploadError } = await uploadVoicePrayerFile(path, arrayBuffer);
+      if (uploadError) throw new Error(uploadError);
 
       const { error: insertError } = await supabase.from('voice_prayers').insert({
         prayer_event_id: prayerEventId,
