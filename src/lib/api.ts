@@ -3,7 +3,7 @@ import { sendPrayerNotification } from './notifications';
 
 export async function notifyRecipientPrayed(params: {
   recipientUserId: string;
-  senderRealName: string;
+  senderFirstName: string;
   prayerRequestTitle: string;
 }) {
   return sendPrayerNotification(params);

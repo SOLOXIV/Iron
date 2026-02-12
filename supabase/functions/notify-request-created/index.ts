@@ -50,7 +50,7 @@ serve(async (req) => {
     const message = `${creatorName} created a prayer request for you: '${requestTitle}'.`;
     const expoPushMessages = tokens.map((t: { expo_push_token: string }) => ({
       to: t.expo_push_token,
-      title: 'Prayer request',
+      title: 'Iron',
       body: message,
       sound: 'default',
       priority: 'high',

@@ -5,7 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 import { useAuth } from '../../hooks/useAuth';
 import { useAcceptedConnections } from '../../hooks/useConnections';
-import { sendRequestCreatedNotification } from '../../lib/notifications';
+import { sendRequestCreatedNotification, sendNewPrayerRequestToConnections } from '../../lib/notifications';
 import { useCreatePrayerRequest, useMyPrayerRequestsInfinite } from '../../hooks/usePrayerRequests';
 import { Button, Input, Card, StatusPill } from '../../components';
 import { useToast } from '../../context/ToastContext';
@@ -69,7 +69,7 @@ function CreateFormHeader({
           <Text style={styles.label}>Request is for</Text>
           <Text style={styles.hint}>Select a friend to create a prayer request for them. They will be notified.</Text>
           {connections.length === 0 ? (
-            <Text style={styles.emptyConnections}>You have no connections yet. Add someone from the People tab first.</Text>
+            <Text style={styles.emptyConnections}>You have no connections yet. Add someone from the Community tab first.</Text>
           ) : (
             connections.map((c) => (
               <TouchableOpacity
@@ -99,7 +99,9 @@ function CreateFormHeader({
 
       <Button title="Create" onPress={submit} loading={createPending} style={styles.submit} />
 
-      <Text style={styles.listSectionTitle}>My prayer requests</Text>
+      <View style={styles.listSectionTitleWrap}>
+        <Text style={styles.listSectionTitle}>My prayer requests</Text>
+      </View>
     </View>
   );
 }
@@ -156,6 +158,11 @@ export function CreateScreen() {
           recipientUserId: ownerId,
           creatorName,
           requestTitle: title.trim(),
+        });
+      } else {
+        await sendNewPrayerRequestToConnections({
+          creatorUserId: userId,
+          creatorFirstName: profile?.first_name ?? 'Someone',
         });
       }
       show('Request created', 'success');
@@ -272,7 +279,8 @@ const styles = StyleSheet.create({
   presetChipText: { fontSize: typography.sizes.sm, color: colors.text },
   presetChipTextActive: { color: colors.surface },
   submit: { marginTop: 8 },
-  listSectionTitle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text, marginTop: 24, marginBottom: 12 },
+  listSectionTitleWrap: { alignItems: 'center', marginTop: 24, marginBottom: 12 },
+  listSectionTitle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text },
   requestCard: { marginBottom: 12 },
   requestTitle: { fontSize: typography.sizes.base, fontWeight: typography.weights.semibold, color: colors.text },
   requestDesc: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginTop: 4 },

@@ -43,13 +43,25 @@ export async function signInWithApple(): Promise<{ ok: boolean; error?: string }
       nonce: credential.nonce ?? undefined,
     });
     if (error) return { ok: false, error: error.message };
-    if (credential.fullName?.givenName || credential.fullName?.familyName) {
+    const firstName = credential.fullName?.givenName ?? '';
+    const lastName = credential.fullName?.familyName ?? '';
+    if (firstName || lastName) {
       await supabase.auth.updateUser({
-        data: {
-          first_name: credential.fullName?.givenName ?? '',
-          last_name: credential.fullName?.familyName ?? '',
-        },
+        data: { first_name: firstName, last_name: lastName },
       });
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        await supabase.from('profiles').upsert(
+          {
+            id: user.id,
+            email: user.email ?? user.id + '@temp.local',
+            first_name: firstName || (user.user_metadata?.first_name ?? 'User'),
+            last_name: lastName || (user.user_metadata?.last_name ?? ''),
+            username: (user.user_metadata?.username as string) || (user.email?.split('@')[0]?.replace(/[^a-z0-9_]/gi, '').toLowerCase().slice(0, 16) || 'user') + '_' + user.id.replace(/-/g, '').slice(0, 8),
+          },
+          { onConflict: 'id' }
+        );
+      }
     }
     return { ok: true };
   } catch (e: any) {

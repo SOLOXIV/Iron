@@ -4,7 +4,7 @@ const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 
 export async function sendPrayerNotification(params: {
   recipientUserId: string;
-  senderRealName: string;
+  senderFirstName: string;
   prayerRequestTitle: string;
 }) {
   const { data: { session } } = await supabase.auth.getSession();
@@ -32,6 +32,27 @@ export async function sendRequestCreatedNotification(params: {
   if (!session?.access_token) return { error: 'Not authenticated' };
 
   const res = await fetch(`${SUPABASE_URL}/functions/v1/notify-request-created`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify(params),
+  });
+  const json = await res.json();
+  if (!res.ok) return { error: json.error ?? 'Failed to send' };
+  return { data: json };
+}
+
+/** Notify all of the creator's connections that they requested a new prayer (for themselves). */
+export async function sendNewPrayerRequestToConnections(params: {
+  creatorUserId: string;
+  creatorFirstName: string;
+}) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) return { error: 'Not authenticated' };
+
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/notify-new-prayer-request`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

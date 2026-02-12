@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, KeyboardAvoidingView } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Input, Card } from '../../components';
 import { useToast } from '../../context/ToastContext';
+import { useDebounce } from '../../hooks/useDebounce';
 import { colors, typography } from '../../theme';
 import { getFaceIdEnabled, setFaceIdEnabled, isFaceIdSupported } from '../../lib/faceId';
+
+const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 
 function formatTimeForDisplay(hhmm: string): string {
   if (!hhmm) return '9:00 AM';
@@ -32,6 +35,7 @@ export function SettingsScreen() {
   const [faceIdEnabled, setFaceIdEnabledState] = useState(false);
   const [faceIdSupported, setFaceIdSupported] = useState(false);
 
+  const queryClient = useQueryClient();
   const { data: profile, isLoading: profileLoading } = useQuery({
     queryKey: ['profile', userId],
     queryFn: async () => {
@@ -42,6 +46,64 @@ export function SettingsScreen() {
     },
     enabled: !!userId,
   });
+
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [username, setUsername] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<Record<string, string>>({});
+  const debouncedUsername = useDebounce(username, 400);
+  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (profile) {
+      setFirstName(profile.first_name ?? '');
+      setLastName(profile.last_name ?? '');
+      setUsername(profile.username ?? '');
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    if (!debouncedUsername || debouncedUsername === profile?.username) {
+      setUsernameAvailable(null);
+      return;
+    }
+    if (!USERNAME_REGEX.test(debouncedUsername)) {
+      setUsernameAvailable(false);
+      return;
+    }
+    (async () => {
+      const { data } = await supabase.from('profiles').select('id').eq('username', debouncedUsername.toLowerCase()).maybeSingle();
+      setUsernameAvailable(!data);
+    })();
+  }, [debouncedUsername, profile?.username]);
+
+  const saveProfile = async () => {
+    if (!userId) return;
+    const err: Record<string, string> = {};
+    if (!firstName.trim()) err.firstName = 'First name is required';
+    if (!lastName.trim()) err.lastName = 'Last name is required';
+    if (!username.trim()) err.username = 'Username is required';
+    else if (!USERNAME_REGEX.test(username)) err.username = '3–20 characters, letters, numbers, underscore only';
+    else if (usernameAvailable === false) err.username = 'Username is taken';
+    setProfileError(err);
+    if (Object.keys(err).length > 0) return;
+    setProfileSaving(true);
+    try {
+      const { error } = await supabase.from('profiles').update({
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        username: username.trim().toLowerCase(),
+      }).eq('id', userId);
+      if (error) throw error;
+      queryClient.invalidateQueries({ queryKey: ['profile', userId] });
+      show('Profile updated', 'success');
+    } catch (e: any) {
+      show(e?.message ?? 'Could not update profile', 'error');
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   useEffect(() => {
     getFaceIdEnabled().then(setFaceIdEnabledState);
@@ -76,19 +138,34 @@ export function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Card style={styles.section}>
-        <Text style={styles.sectionTitle}>Profile</Text>
-        {profileLoading ? (
-          <Text style={styles.muted}>Loading…</Text>
-        ) : (
-          <>
-            <Input label="First name" value={profile?.first_name ?? ''} editable={false} />
-            <Input label="Last name" value={profile?.last_name ?? ''} editable={false} />
-            <Input label="Username" value={profile?.username ?? ''} editable={false} />
-          </>
-        )}
-      </Card>
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Card style={styles.section}>
+          <Text style={styles.sectionTitle}>Profile</Text>
+          {profileLoading ? (
+            <Text style={styles.muted}>Loading…</Text>
+          ) : (
+            <>
+              <Input label="First name" value={firstName} onChangeText={setFirstName} placeholder="First name" error={profileError.firstName} />
+              <Input label="Last name" value={lastName} onChangeText={setLastName} placeholder="Last name" error={profileError.lastName} />
+              <Input
+                label="Username"
+                value={username}
+                onChangeText={(t) => { setUsername(t); setUsernameAvailable(null); }}
+                placeholder="username"
+                autoCapitalize="none"
+                autoCorrect={false}
+                error={profileError.username}
+              />
+              {username.length >= 3 && username !== profile?.username && usernameAvailable !== null && (
+                <Text style={[styles.hint, usernameAvailable ? styles.hintOk : styles.hintError]}>
+                  {usernameAvailable ? 'Username available' : 'Username taken'}
+                </Text>
+              )}
+              <Button title="Save profile" onPress={saveProfile} loading={profileSaving} style={styles.saveProfileBtn} />
+            </>
+          )}
+        </Card>
 
       {faceIdSupported && (
         <Card style={styles.section}>
@@ -144,7 +221,8 @@ export function SettingsScreen() {
       </Card>
 
       <Button title="Sign out" variant="secondary" onPress={signOut} style={styles.signOut} />
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -153,6 +231,9 @@ const styles = StyleSheet.create({
   content: { padding: 24 },
   section: { marginBottom: 24 },
   sectionTitle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text, marginBottom: 16 },
+  saveProfileBtn: { marginTop: 12 },
+  hintOk: { color: colors.success },
+  hintError: { color: colors.error },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 },
   timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingRight: 8 },
   rowLabel: { fontSize: typography.sizes.base, color: colors.text },

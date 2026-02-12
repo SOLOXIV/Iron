@@ -1,5 +1,5 @@
 // Supabase Edge Function: send Expo push when someone prays for you
-// Invoke with POST body: { recipientUserId, senderRealName, prayerRequestTitle }
+// Invoke with POST body: { recipientUserId, senderFirstName, prayerRequestTitle }
 // Or trigger via Database Webhook on prayer_events insert
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
@@ -12,7 +12,7 @@ const corsHeaders = {
 
 interface Payload {
   recipientUserId: string;
-  senderRealName: string;
+  senderFirstName: string;
   prayerRequestTitle: string;
 }
 
@@ -27,11 +27,11 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body: Payload = await req.json();
-    const { recipientUserId, senderRealName, prayerRequestTitle } = body;
+    const { recipientUserId, senderFirstName, prayerRequestTitle } = body;
 
-    if (!recipientUserId || !senderRealName || !prayerRequestTitle) {
+    if (!recipientUserId || !senderFirstName || !prayerRequestTitle) {
       return new Response(
-        JSON.stringify({ error: 'Missing recipientUserId, senderRealName, or prayerRequestTitle' }),
+        JSON.stringify({ error: 'Missing recipientUserId, senderFirstName, or prayerRequestTitle' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -48,10 +48,10 @@ serve(async (req) => {
       );
     }
 
-    const message = `${senderRealName} just prayed for you about '${prayerRequestTitle}'.`;
+    const message = `${senderFirstName} prayed for you about ${prayerRequestTitle}`;
     const expoPushMessages = tokens.map((t) => ({
       to: t.expo_push_token,
-      title: 'Prayer',
+      title: 'Iron',
       body: message,
       sound: 'default',
       priority: 'high',

@@ -7,7 +7,6 @@ import { ToastProvider } from './src/context/ToastContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { registerPushToken } from './src/lib/api';
 import { useAuth } from './src/hooks/useAuth';
-import { subscribeToOAuthDeepLinks, createSessionFromUrl } from './src/lib/socialAuth';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import { ConfigGuard } from './src/components/ConfigGuard';
 import * as Notifications from 'expo-notifications';
@@ -23,17 +22,6 @@ Notifications.setNotificationHandler({
 });
 
 const queryClient = new QueryClient();
-
-function OAuthDeepLinkHandler() {
-  useEffect(() => {
-    return subscribeToOAuthDeepLinks((url) => {
-      if (url.includes('access_token') || url.includes('code=')) {
-        createSessionFromUrl(url).catch(() => {});
-      }
-    });
-  }, []);
-  return null;
-}
 
 function PushRegistration() {
   const { userId } = useAuth();
@@ -56,7 +44,6 @@ export default function App() {
         <ToastProvider>
           <ConfigGuard>
             <NavigationContainer>
-              <OAuthDeepLinkHandler />
               <PushRegistration />
               <RootNavigator />
             </NavigationContainer>

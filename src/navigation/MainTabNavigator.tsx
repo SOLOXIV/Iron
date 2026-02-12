@@ -54,12 +54,12 @@ export function MainTabNavigator() {
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        options={{ title: 'Today', tabBarLabel: 'Home', headerRight: InboxHeaderButton }}
+        options={{ title: 'Iron', tabBarLabel: 'Home', headerRight: InboxHeaderButton }}
       />
       <Tab.Screen
         name="People"
         component={PeopleScreen}
-        options={{ title: 'People', tabBarLabel: 'People', headerRight: AddPeopleHeaderButton }}
+        options={{ title: 'Community', tabBarLabel: 'Community', headerRight: AddPeopleHeaderButton }}
       />
       <Tab.Screen
         name="Create"

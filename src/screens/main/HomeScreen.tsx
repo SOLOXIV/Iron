@@ -1,5 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, ImageBackground } from 'react-native';
+
+const BACKGROUND_IMAGE = require('../../../Iron Background.png');
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
@@ -8,7 +10,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAcceptedConnections } from '../../hooks/useConnections';
 import { useHomeFeedInfinite, type FeedPrayerRequest } from '../../hooks/usePrayerRequests';
 import { useCreatePrayerEvent } from '../../hooks/usePrayerEvents';
-import { EmptyState, CardSkeleton, Button } from '../../components';
+import { EmptyState, CardSkeleton, Button, StatusPill, BrandHeader } from '../../components';
 import { useToast } from '../../context/ToastContext';
 import { colors, typography } from '../../theme';
 
@@ -51,73 +53,89 @@ export function HomeScreen() {
 
   if (loading) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.header}>Today</Text>
-        <Text style={styles.subheader}>People are counting on your prayers today.</Text>
-        <View style={styles.list}>
-          <CardSkeleton />
-          <CardSkeleton />
-          <CardSkeleton />
+      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
+        <View style={styles.container}>
+          <View style={styles.headerWrap}>
+            <BrandHeader title="Iron" />
+          </View>
+          <Text style={styles.subheader}>People are counting on your prayers today.</Text>
+          <View style={styles.list}>
+            <CardSkeleton />
+            <CardSkeleton />
+            <CardSkeleton />
+          </View>
         </View>
-      </View>
+      </ImageBackground>
     );
   }
 
   if (!connections?.length) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.header}>Today</Text>
-        <EmptyState
-          title="No connections yet"
-          message="Add someone to pray for and to pray for you."
-          actionLabel="Add someone"
-          onAction={openAddSomeone}
-        />
-      </View>
+      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
+        <View style={styles.container}>
+          <View style={styles.headerWrap}>
+            <BrandHeader title="Iron" />
+          </View>
+          <EmptyState
+            title="No connections yet"
+            message="Add someone to pray for and to pray for you."
+            actionLabel="Add someone"
+            onAction={openAddSomeone}
+          />
+        </View>
+      </ImageBackground>
     );
   }
 
   if (feedItems.length === 0) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.header}>Today</Text>
-        <Text style={styles.subheader}>0 people are counting on your prayers today.</Text>
-        <EmptyState
-          title="No active requests"
-          message="Ask for prayer or create a request for someone you're connected with."
-          actionLabel="Create request"
-          onAction={openCreateRequest}
-        />
-      </View>
+      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
+        <View style={styles.container}>
+          <View style={styles.headerWrap}>
+            <BrandHeader title="Iron" />
+          </View>
+          <Text style={styles.subheader}>0 people are counting on your prayers today.</Text>
+          <EmptyState
+            title="No active requests"
+            message="Ask for prayer or create a request for someone you're connected with."
+            actionLabel="Create request"
+            onAction={openCreateRequest}
+          />
+        </View>
+      </ImageBackground>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>Today</Text>
-      <Text style={styles.subheader}>
-        {count} {count === 1 ? 'person is' : 'people are'} counting on your prayers today.
-      </Text>
-      <FlatList
-        data={feedItems}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <PrayerCard item={item} userId={userId!} navigation={navigation} />
-        )}
-        onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-        }}
-        onEndReachedThreshold={0.5}
-        ListFooterComponent={
-          isFetchingNextPage ? (
-            <View style={styles.footerLoader}>
-              <ActivityIndicator size="small" color={colors.primary} />
-            </View>
-          ) : null
-        }
-      />
-    </View>
+    <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
+      <View style={styles.container}>
+        <View style={styles.headerWrap}>
+          <BrandHeader title="Iron" />
+        </View>
+        <Text style={styles.subheader}>
+          {count} {count === 1 ? 'person is' : 'people are'} counting on your prayers today.
+        </Text>
+        <FlatList
+          data={feedItems}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.list}
+          renderItem={({ item }) => (
+            <PrayerCard item={item} userId={userId!} navigation={navigation} />
+          )}
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+          }}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <View style={styles.footerLoader}>
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            ) : null
+          }
+        />
+      </View>
+    </ImageBackground>
   );
 }
 
@@ -131,7 +149,8 @@ function PrayerCard({
   navigation: Nav;
 }) {
   const { show } = useToast();
-  const createPrayerEvent = useCreatePrayerEvent(item.owner_name, item.title);
+  const { profile } = useAuth();
+  const createPrayerEvent = useCreatePrayerEvent(profile?.first_name ?? 'Someone', item.title);
   const addedByLine = item.owner_id !== item.created_by_id
     ? `Added by ${item.created_by_name}`
     : null;
@@ -179,15 +198,20 @@ function PrayerCard({
   return (
     <View style={styles.prayerCardBox}>
       <View style={styles.prayerCardInner}>
-        <Text style={styles.prayerTitle}>{item.title}</Text>
-        {item.description ? (
-          <Text style={styles.prayerDescription}>{item.description}</Text>
-        ) : null}
-        <Text style={styles.captionText}>
-          For {item.owner_name}
-          {addedByLine ? ` · ${addedByLine}` : ''}
-          {' · '}{formatFeedDate(item.created_at)}
-        </Text>
+        <View style={styles.prayerCardCenter}>
+          <View style={styles.titleRow}>
+            <Text style={styles.prayerTitle}>{item.title}</Text>
+            <StatusPill status={item.status} />
+          </View>
+          {item.description ? (
+            <Text style={styles.prayerDescription}>{item.description}</Text>
+          ) : null}
+          <Text style={styles.captionText}>
+            For {item.owner_name}
+            {addedByLine ? ` · ${addedByLine}` : ''}
+            {' · '}{formatFeedDate(item.created_at)}
+          </Text>
+        </View>
         <View style={styles.cardActions}>
           <Button
             title="Praying for You"
@@ -208,11 +232,9 @@ function PrayerCard({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: {
-    fontSize: typography.sizes.xxl,
-    fontWeight: typography.weights.bold,
-    color: colors.text,
+  background: { flex: 1 },
+  container: { flex: 1 },
+  headerWrap: {
     paddingHorizontal: 24,
     paddingTop: 16,
   },
@@ -229,15 +251,31 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     backgroundColor: colors.prayerCardBg,
     borderRadius: 12,
-    minHeight: 180,
+    minHeight: 300,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
+    padding: 24,
   },
   prayerCardInner: {
     width: '100%',
+    flex: 1,
+    minHeight: 252,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  prayerCardCenter: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: '100%',
+  },
+  titleRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    width: '100%',
   },
   prayerTitle: {
     fontSize: typography.sizes.lg,

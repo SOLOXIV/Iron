@@ -16,18 +16,38 @@ type Props = NativeStackScreenProps<MainStackParamList, 'VoicePrayer'>;
 export function VoicePrayerScreen() {
   const { params } = useRoute<Props['route']>();
   const navigation = useNavigation<Props['navigation']>();
-  const { userId } = useAuth();
+  const { userId, profile } = useAuth();
   const { show } = useToast();
   const { person, request, prayerEventId } = params;
 
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [recordingUri, setRecordingUri] = useState<string | null>(null);
+  const [recordingDurationSec, setRecordingDurationSec] = useState(0);
   const [sending, setSending] = useState(false);
   const [startingRecord, setStartingRecord] = useState(false);
   const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [playing, setPlaying] = useState(false);
+  const durationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => () => { sound?.unloadAsync(); }, [sound]);
+
+  useEffect(() => {
+    if (!recording) {
+      if (durationIntervalRef.current) {
+        clearInterval(durationIntervalRef.current);
+        durationIntervalRef.current = null;
+      }
+      setRecordingDurationSec(0);
+      return;
+    }
+    setRecordingDurationSec(0);
+    durationIntervalRef.current = setInterval(() => {
+      setRecordingDurationSec((s) => s + 1);
+    }, 1000);
+    return () => {
+      if (durationIntervalRef.current) clearInterval(durationIntervalRef.current);
+    };
+  }, [recording]);
 
   const startRecording = async () => {
     setStartingRecord(true);
@@ -37,7 +57,15 @@ export function VoicePrayerScreen() {
         show('Microphone permission is required to record', 'error');
         return;
       }
-      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, staysActiveInBackground: true, shouldDuckAndroid: true, playThroughEarpieceAndroid: false });
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: true,
+        shouldDuckAndroid: true,
+        playThroughEarpieceAndroid: false,
+        interruptionModeIOS: 2,
+        interruptionModeAndroid: 1,
+      });
       const { recording: r } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
       setRecording(r);
     } catch (e) {
@@ -79,7 +107,7 @@ export function VoicePrayerScreen() {
 
       await notifyRecipientPrayed({
         recipientUserId: request.owner_id,
-        senderRealName: `${person.first_name} ${person.last_name}`,
+        senderFirstName: profile?.first_name ?? 'Someone',
         prayerRequestTitle: request.title,
       });
 
@@ -146,15 +174,16 @@ export function VoicePrayerScreen() {
             />
           ) : (
             <View style={styles.recordingActive}>
+              <Text style={styles.recordingDuration}>{formatDuration(recordingDurationSec)}</Text>
               <Text style={styles.recordingLabel}>Recording…</Text>
               <RecordingVisualizer />
-              <Button title="Stop recording" onPress={stopRecording} style={styles.stopRecordingBtn} />
+              <Button title="Stop" onPress={stopRecording} style={styles.stopRecordingBtn} />
             </View>
           )}
         </View>
       ) : (
         <View style={styles.previewSection}>
-          <Text style={styles.previewLabel}>Recording ready</Text>
+          <Text style={styles.previewLabel}>Recording ready — send or re-record</Text>
           <Button
             title={playing ? 'Pause' : 'Play'}
             onPress={playPreview}
@@ -174,6 +203,12 @@ export function VoicePrayerScreen() {
       )}
     </ScrollView>
   );
+}
+
+function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
 const BAR_COUNT = 12;
@@ -239,6 +274,13 @@ const styles = StyleSheet.create({
   recordingActive: {
     alignItems: 'center',
     width: '100%',
+  },
+  recordingDuration: {
+    fontSize: 28,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
+    marginBottom: 8,
+    fontVariant: ['tabular-nums'],
   },
   recordingLabel: {
     fontSize: typography.sizes.base,

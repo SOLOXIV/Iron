@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../navigation/types';
 import { supabase } from '../../lib/supabase';
-import { Button, Input, SocialAuthButtons } from '../../components';
+import { Button, Input } from '../../components';
 import { useToast } from '../../context/ToastContext';
 import { colors, typography } from '../../theme';
 
@@ -61,12 +61,6 @@ export function SignInScreen() {
           error={error.password}
         />
         <Button title="Sign in" onPress={signIn} loading={loading} style={styles.button} />
-        <View style={styles.divider}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>or</Text>
-          <View style={styles.dividerLine} />
-        </View>
-        <SocialAuthButtons onError={(m) => show(m, 'error')} onSuccess={() => show('Signed in', 'success')} />
         <TouchableOpacity onPress={() => navigation.navigate('SignUp')} style={styles.link}>
           <Text style={styles.linkText}>Create account</Text>
         </TouchableOpacity>
@@ -79,9 +73,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   scroll: { padding: 24, paddingTop: 8 },
   button: { marginTop: 8 },
-  divider: { flexDirection: 'row', alignItems: 'center', marginVertical: 20, gap: 12 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
-  dividerText: { fontSize: typography.sizes.sm, color: colors.textMuted },
   link: { marginTop: 24, alignItems: 'center' },
   linkText: { fontSize: typography.sizes.base, color: colors.primary, fontWeight: typography.weights.medium },
 });

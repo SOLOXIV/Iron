@@ -21,8 +21,10 @@ export function PersonPrayScreen() {
   const person = params.person;
 
   const { data: requests = [], isLoading } = usePrayerRequestsForPerson(person.id);
-  const activeRequests = requests.filter(
-    (r) => (r.status === 'active' || r.status === 'still_waiting' || r.status === 'changed') && (!r.end_date || new Date(r.end_date) >= new Date())
+  const visibleRequests = requests.filter(
+    (r) =>
+      (r.status === 'active' || r.status === 'still_waiting' || r.status === 'changed' || r.status === 'answered') &&
+      (!r.end_date || new Date(r.end_date) >= new Date())
   );
 
   const openRequestDetail = (requestId: string) => {
@@ -34,10 +36,10 @@ export function PersonPrayScreen() {
       <Text style={styles.subheader}>Prayer requests</Text>
       {isLoading ? (
         <Text style={styles.muted}>Loading…</Text>
-      ) : activeRequests.length === 0 ? (
-        <Text style={styles.muted}>No active requests.</Text>
+      ) : visibleRequests.length === 0 ? (
+        <Text style={styles.muted}>No prayer requests.</Text>
       ) : (
-        activeRequests.map((req) => (
+        visibleRequests.map((req) => (
           <RequestCard
             key={req.id}
             request={req}
@@ -67,8 +69,9 @@ function RequestCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const personName = `${person.first_name} ${person.last_name}`;
+  const { profile } = useAuth();
   const { data: recentEvents = [] } = usePrayerEventsForRequest(request.id, userId);
-  const createEvent = useCreatePrayerEvent(personName, request.title);
+  const createEvent = useCreatePrayerEvent(profile?.first_name ?? 'Someone', request.title);
   const { show } = useToast();
 
   const handleTapPrayed = async () => {

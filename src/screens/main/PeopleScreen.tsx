@@ -1,5 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ImageBackground } from 'react-native';
+
+const BACKGROUND_IMAGE = require('../../../Iron Background.png');
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
@@ -7,7 +9,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useConnections } from '../../hooks/useConnections';
 import { useActivePrayerRequestsForOwners } from '../../hooks/usePrayerRequests';
 import { useRespondToConnectionRequest } from '../../hooks/useConnections';
-import { Card, EmptyState, Button } from '../../components';
+import { Card, EmptyState, Button, BrandHeader } from '../../components';
 import { colors, typography } from '../../theme';
 import type { ConnectionWithProfile } from '../../types/database';
 
@@ -48,16 +50,24 @@ export function PeopleScreen() {
 
   if (isLoading) {
     return (
-      <View style={styles.container}>
-        <Text style={styles.sectionTitle}>People</Text>
-        <EmptyState title="Loading…" message="" />
-      </View>
+      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
+        <View style={styles.container}>
+          <View style={styles.headerWrap}>
+            <BrandHeader title="Community" size="medium" />
+          </View>
+          <EmptyState title="Loading…" message="" />
+        </View>
+      </ImageBackground>
     );
   }
 
   return (
-    <View style={styles.container}>
-      {pendingIncoming.length > 0 && (
+    <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
+      <View style={styles.container}>
+        <View style={styles.headerWrap}>
+          <BrandHeader title="Community" size="medium" />
+        </View>
+        {pendingIncoming.length > 0 && (
         <>
           <Text style={styles.sectionTitle}>Pending requests</Text>
           {pendingIncoming.map((c) => (
@@ -103,12 +113,15 @@ export function PeopleScreen() {
           ListEmptyComponent={null}
         />
       )}
-    </View>
+      </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  background: { flex: 1 },
+  container: { flex: 1 },
+  headerWrap: { paddingHorizontal: 24, paddingTop: 16, marginBottom: 8 },
   sectionTitle: { fontSize: typography.sizes.sm, fontWeight: typography.weights.semibold, color: colors.textSecondary, paddingHorizontal: 24, marginTop: 16, marginBottom: 8 },
   list: { padding: 24, paddingTop: 0 },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },

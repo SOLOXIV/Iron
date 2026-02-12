@@ -53,7 +53,7 @@ export function useActivePrayerRequestsForOwner(ownerId: string | undefined) {
   const active = (q.data ?? []).filter(
     (r) =>
       !r.is_archived &&
-      (r.status === 'active' || r.status === 'still_waiting' || r.status === 'changed') &&
+      (r.status === 'active' || r.status === 'still_waiting' || r.status === 'changed' || r.status === 'answered') &&
       (!r.end_date || new Date(r.end_date) >= new Date())
   );
   return { ...q, data: active };
@@ -98,6 +98,9 @@ export function useUpdatePrayerRequest() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['prayer-requests'] });
       qc.invalidateQueries({ queryKey: ['prayer-requests-mine'] });
+      qc.invalidateQueries({ queryKey: ['home-feed'] });
+      qc.invalidateQueries({ queryKey: ['home-feed-infinite'] });
+      qc.invalidateQueries({ queryKey: ['prayer-requests-owners'] });
     },
   });
 }
@@ -125,7 +128,7 @@ export function useActivePrayerRequestsForOwners(ownerIds: string[]) {
         .select('*')
         .in('owner_id', ownerIds)
         .eq('is_archived', false)
-        .in('status', ['active', 'still_waiting', 'changed'])
+        .in('status', ['active', 'still_waiting', 'changed', 'answered'])
         .order('created_at', { ascending: false });
       if (error) throw error;
       const now = new Date();
@@ -154,7 +157,7 @@ export function useHomeFeed(connectionOwnerIds: string[]) {
         .select('*')
         .in('owner_id', connectionOwnerIds)
         .eq('is_archived', false)
-        .in('status', ['active', 'still_waiting', 'changed'])
+        .in('status', ['active', 'still_waiting', 'changed', 'answered'])
         .order('created_at', { ascending: false });
       if (error) throw error;
       const now = new Date();
@@ -201,7 +204,7 @@ export function useHomeFeedInfinite(connectionOwnerIds: string[]) {
         .select('*')
         .in('owner_id', connectionOwnerIds)
         .eq('is_archived', false)
-        .in('status', ['active', 'still_waiting', 'changed'])
+        .in('status', ['active', 'still_waiting', 'changed', 'answered'])
         .order('created_at', { ascending: false })
         .range(from, to);
       if (error) throw error;

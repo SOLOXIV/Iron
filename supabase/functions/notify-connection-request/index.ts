@@ -49,7 +49,7 @@ serve(async (req) => {
     const message = `${requesterName} wants to connect with you.`;
     const expoPushMessages = tokens.map((t: { expo_push_token: string }) => ({
       to: t.expo_push_token,
-      title: 'Connection request',
+      title: 'Iron',
       body: message,
       sound: 'default',
       priority: 'high',

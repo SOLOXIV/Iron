@@ -22,7 +22,7 @@ export function usePrayerEventsForRequest(requestId: string | undefined, prayedB
   });
 }
 
-export function useCreatePrayerEvent(recipientName: string, requestTitle: string) {
+export function useCreatePrayerEvent(senderFirstName: string, requestTitle: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (params: {
@@ -36,7 +36,7 @@ export function useCreatePrayerEvent(recipientName: string, requestTitle: string
       if (params.type === 'tap') {
         await notifyRecipientPrayed({
           recipientUserId: params.prayed_for_user_id,
-          senderRealName: recipientName,
+          senderFirstName,
           prayerRequestTitle: requestTitle,
         });
       }
