@@ -89,8 +89,8 @@ export function VoicePrayerScreen() {
     try {
       const path = `${request.owner_id}/${request.id}/${prayerEventId}.m4a`;
       const response = await fetch(recordingUri);
-      const blob = await response.blob();
-      const { error: uploadError } = await supabase.storage.from('voice-prayers').upload(path, blob, {
+      const arrayBuffer = await response.arrayBuffer();
+      const { error: uploadError } = await supabase.storage.from('voice-prayers').upload(path, arrayBuffer, {
         contentType: 'audio/mp4',
         upsert: true,
       });

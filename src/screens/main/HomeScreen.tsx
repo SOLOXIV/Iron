@@ -1,8 +1,8 @@
-import React from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, ImageBackground } from 'react-native';
+import React, { useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, ImageBackground, RefreshControl } from 'react-native';
 
 const BACKGROUND_IMAGE = require('../../../Iron Background.png');
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 import type { ProfilePublic } from '../../types/database';
@@ -37,11 +37,28 @@ export function HomeScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    refetch: refetchFeed,
+    isRefetching,
   } = useHomeFeedInfinite(connectionOwnerIds);
 
   const feedItems = (data?.pages ?? []).flat();
   const loading = loadingConn || loadingFeed;
   const count = feedItems.length;
+
+  const isFirstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (isFirstFocus.current) {
+        isFirstFocus.current = false;
+        return;
+      }
+      refetchFeed();
+    }, [refetchFeed])
+  );
+
+  const onRefresh = useCallback(() => {
+    refetchFeed();
+  }, [refetchFeed]);
 
   const openAddSomeone = () => {
     navigation.getParent()?.navigate('AddPeople');
@@ -69,7 +86,7 @@ export function HomeScreen() {
   if (!connections?.length) {
     return (
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-        <View style={styles.container}>
+        <View style={[styles.container, styles.containerTopPadding]}>
           <EmptyState
             title="No connections yet"
             message="Add someone to pray for and to pray for you."
@@ -114,6 +131,13 @@ export function HomeScreen() {
             if (hasNextPage && !isFetchingNextPage) fetchNextPage();
           }}
           onEndReachedThreshold={0.5}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+            />
+          }
           ListFooterComponent={
             isFetchingNextPage ? (
               <View style={styles.footerLoader}>
@@ -224,12 +248,13 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   subheader: {
     paddingHorizontal: 24,
-    paddingTop: 16,
+    paddingTop: 28,
+    paddingBottom: 16,
     fontSize: typography.sizes.base,
     color: colors.textSecondary,
-    paddingHorizontal: 24,
-    paddingTop: 4,
-    paddingBottom: 16,
+  },
+  containerTopPadding: {
+    paddingTop: 24,
   },
   list: { padding: 24, paddingTop: 8, paddingBottom: 48 },
   footerLoader: { paddingVertical: 16, alignItems: 'center' },
