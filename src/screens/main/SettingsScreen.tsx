@@ -9,6 +9,14 @@ import { useToast } from '../../context/ToastContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { colors, typography } from '../../theme';
 import { getFaceIdEnabled, setFaceIdEnabled, isFaceIdSupported } from '../../lib/faceId';
+import {
+  getDailyReminderSettings,
+  setDailyReminderOn as persistDailyReminderOn,
+  setDailyReminderTime as persistDailyReminderTime,
+  scheduleDailyReminder,
+  cancelDailyReminder,
+  applyDailyReminderSettings,
+} from '../../lib/dailyReminder';
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 
@@ -127,6 +135,14 @@ export function SettingsScreen() {
     isFaceIdSupported().then(setFaceIdSupported);
   }, []);
 
+  useEffect(() => {
+    getDailyReminderSettings().then(({ on: onVal, time: timeVal }) => {
+      setDailyReminderOn(onVal);
+      setDailyReminderTime(timeVal);
+    });
+    applyDailyReminderSettings();
+  }, []);
+
   const handleFaceIdToggle = async (value: boolean) => {
     if (!faceIdSupported && value) {
       show('Face ID is not available on this device', 'error');
@@ -137,9 +153,14 @@ export function SettingsScreen() {
     show(value ? 'Face ID enabled' : 'Face ID disabled', 'success');
   };
 
-  const onTimeChange = (_: any, date?: Date) => {
+  const onTimeChange = async (_: any, date?: Date) => {
     setShowTimePicker(Platform.OS === 'ios');
-    if (date) setDailyReminderTime(formatTimeForStorage(date));
+    if (date) {
+      const time = formatTimeForStorage(date);
+      setDailyReminderTime(time);
+      await persistDailyReminderTime(time);
+      if (dailyReminderOn) await scheduleDailyReminder(time);
+    }
   };
 
   const reminderDate = (() => {
@@ -203,7 +224,16 @@ export function SettingsScreen() {
 
       <Card style={styles.section}>
         <Text style={styles.sectionTitle}>Notifications</Text>
-        <TouchableOpacity style={styles.row} onPress={() => setDailyReminderOn(!dailyReminderOn)}>
+        <TouchableOpacity
+          style={styles.row}
+          onPress={async () => {
+            const next = !dailyReminderOn;
+            setDailyReminderOn(next);
+            await persistDailyReminderOn(next);
+            if (next) await scheduleDailyReminder(dailyReminderTime);
+            else await cancelDailyReminder();
+          }}
+        >
           <Text style={styles.rowLabel}>Daily reminder</Text>
           <View style={[styles.toggleBox, dailyReminderOn && styles.toggleBoxOn]}>
             <View style={[styles.toggleKnob, dailyReminderOn && styles.toggleKnobOn]} />

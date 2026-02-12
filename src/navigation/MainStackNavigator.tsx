@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { MainStackParamList } from './types';
@@ -8,6 +8,7 @@ import { PersonPrayScreen } from '../screens/PersonPrayScreen';
 import { VoicePrayerScreen } from '../screens/VoicePrayerScreen';
 import { AddPeopleScreen } from '../screens/AddPeopleScreen';
 import { PrayerRequestDetailScreen } from '../screens/PrayerRequestDetailScreen';
+import { applyDailyReminderSettings } from '../lib/dailyReminder';
 import { colors, typography } from '../theme';
 
 const headerElevation = Platform.select({
@@ -23,6 +24,10 @@ const headerElevation = Platform.select({
 const Stack = createNativeStackNavigator<MainStackParamList>();
 
 export function MainStackNavigator() {
+  useEffect(() => {
+    applyDailyReminderSettings();
+  }, []);
+
   return (
     <Stack.Navigator
       screenOptions={{

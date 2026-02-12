@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import * as SecureStore from 'expo-secure-store';
 import { useAuth } from './useAuth';
+import { useInboxContext } from '../context/InboxContext';
 import { supabase } from '../lib/supabase';
-
-const INBOX_LAST_SEEN_KEY = 'inboxLastSeenAt';
 
 export type InboxItem =
   | { type: 'prayed'; id: string; name: string; request_title: string; created_at: string }
@@ -98,23 +96,12 @@ export function useInboxQuery() {
 export function useInboxUnread() {
   const { userId } = useAuth();
   const { data: items = [] } = useInboxQuery();
-  const [lastSeenAt, setLastSeenAtState] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!userId) return;
-    SecureStore.getItemAsync(INBOX_LAST_SEEN_KEY).then(setLastSeenAtState);
-  }, [userId]);
+  const { lastSeenAt, markAsRead } = useInboxContext();
 
   const unreadCount = useMemo(() => {
     if (!lastSeenAt) return items.length;
     return items.filter((i) => new Date(i.created_at) > new Date(lastSeenAt)).length;
   }, [items, lastSeenAt]);
-
-  const markAsRead = useCallback(async () => {
-    const now = new Date().toISOString();
-    await SecureStore.setItemAsync(INBOX_LAST_SEEN_KEY, now);
-    setLastSeenAtState(now);
-  }, []);
 
   return { unreadCount, markAsRead, items, lastSeenAt };
 }

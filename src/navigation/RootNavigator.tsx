@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { getFaceIdEnabled } from '../lib/faceId';
+import { InboxProvider } from '../context/InboxContext';
 import { SplashScreen } from '../screens/SplashScreen';
 import { FaceIdGateScreen } from '../screens/FaceIdGateScreen';
 import { AuthNavigator } from './AuthNavigator';
@@ -32,5 +33,9 @@ export function RootNavigator() {
   if (faceIdEnabled && !faceIdUnlocked) {
     return <FaceIdGateScreen onSuccess={() => setFaceIdUnlocked(true)} />;
   }
-  return <MainStackNavigator />;
+  return (
+    <InboxProvider>
+      <MainStackNavigator />
+    </InboxProvider>
+  );
 }
