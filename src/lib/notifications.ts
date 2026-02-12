@@ -6,6 +6,7 @@ export async function sendPrayerNotification(params: {
   recipientUserId: string;
   senderFirstName: string;
   prayerRequestTitle: string;
+  isVoicePrayer?: boolean;
 }) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return { error: 'Not authenticated' };

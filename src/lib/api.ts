@@ -35,6 +35,7 @@ export async function notifyRecipientPrayed(params: {
   recipientUserId: string;
   senderFirstName: string;
   prayerRequestTitle: string;
+  isVoicePrayer?: boolean;
 }) {
   return sendPrayerNotification(params);
 }

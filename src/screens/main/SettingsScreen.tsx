@@ -52,6 +52,7 @@ export function SettingsScreen() {
   const [username, setUsername] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<Record<string, string>>({});
+  const [profileSavedAt, setProfileSavedAt] = useState<number | null>(null);
   const debouncedUsername = useDebounce(username, 400);
   const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
 
@@ -62,6 +63,12 @@ export function SettingsScreen() {
       setUsername(profile.username ?? '');
     }
   }, [profile]);
+
+  useEffect(() => {
+    if (profileSavedAt == null) return;
+    const t = setTimeout(() => setProfileSavedAt(null), 3000);
+    return () => clearTimeout(t);
+  }, [profileSavedAt]);
 
   useEffect(() => {
     if (!debouncedUsername || debouncedUsername === profile?.username) {
@@ -88,16 +95,26 @@ export function SettingsScreen() {
     else if (usernameAvailable === false) err.username = 'Username is taken';
     setProfileError(err);
     if (Object.keys(err).length > 0) return;
+    const normalizedUsername = username.trim().toLowerCase();
+    if (normalizedUsername !== (profile?.username ?? '')) {
+      const { data: existing } = await supabase.from('profiles').select('id').eq('username', normalizedUsername).neq('id', userId).maybeSingle();
+      if (existing) {
+        setProfileError({ ...err, username: 'Username is already taken. Please choose another.' });
+        return;
+      }
+    }
     setProfileSaving(true);
+    setProfileError({});
     try {
       const { error } = await supabase.from('profiles').update({
         first_name: firstName.trim(),
         last_name: lastName.trim(),
-        username: username.trim().toLowerCase(),
+        username: normalizedUsername,
       }).eq('id', userId);
       if (error) throw error;
       queryClient.invalidateQueries({ queryKey: ['profile', userId] });
-      show('Profile updated', 'success');
+      setProfileSavedAt(Date.now());
+      show('Profile saved', 'success');
     } catch (e: any) {
       show(e?.message ?? 'Could not update profile', 'error');
     } finally {
@@ -162,7 +179,12 @@ export function SettingsScreen() {
                   {usernameAvailable ? 'Username available' : 'Username taken'}
                 </Text>
               )}
-              <Button title="Save profile" onPress={saveProfile} loading={profileSaving} style={styles.saveProfileBtn} />
+              <View style={styles.saveProfileRow}>
+                <Button title="Save profile" onPress={saveProfile} loading={profileSaving} style={styles.saveProfileBtn} />
+                {profileSavedAt != null && (
+                  <Text style={styles.savedConfirmation}>Saved</Text>
+                )}
+              </View>
             </>
           )}
         </Card>
@@ -231,7 +253,9 @@ const styles = StyleSheet.create({
   content: { padding: 24 },
   section: { marginBottom: 24 },
   sectionTitle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text, marginBottom: 16 },
-  saveProfileBtn: { marginTop: 12 },
+  saveProfileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  saveProfileBtn: { flex: 1 },
+  savedConfirmation: { fontSize: typography.sizes.base, fontWeight: typography.weights.semibold, color: colors.success },
   hintOk: { color: colors.success },
   hintError: { color: colors.error },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 },

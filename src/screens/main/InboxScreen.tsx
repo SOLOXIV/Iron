@@ -1,100 +1,22 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { useAuth } from '../../hooks/useAuth';
+import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../../lib/supabase';
-import { useQuery } from '@tanstack/react-query';
 import { Card, EmptyState, Button } from '../../components';
 import { useRespondToConnectionRequest } from '../../hooks/useConnections';
+import { useInboxQuery, useInboxUnread, type InboxItem } from '../../hooks/useInbox';
 import { colors, typography } from '../../theme';
 
-type InboxItem =
-  | { type: 'prayed'; id: string; name: string; request_title: string; created_at: string }
-  | {
-      type: 'voice';
-      id: string;
-      request_title: string;
-      created_at: string;
-      audio_path: string;
-      role: 'sent' | 'received';
-      other_name: string;
-    }
-  | { type: 'connection_request'; id: string; connection_id: string; name: string; created_at: string };
-
 export function InboxScreen() {
-  const { userId } = useAuth();
-
   const respondToRequest = useRespondToConnectionRequest();
-  const { data: items = [], isLoading } = useQuery({
-    queryKey: ['inbox-all', userId],
-    queryFn: async (): Promise<InboxItem[]> => {
-      if (!userId) return [];
-      const [eventsRes, voiceRes, connectionsRes] = await Promise.all([
-        supabase
-          .from('prayer_events')
-          .select('id, created_at, prayed_by_user_id, prayer_request_id, prayer_requests(title)')
-          .eq('prayed_for_user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(50),
-        supabase
-          .from('voice_prayers')
-          .select('id, created_at, sender_id, recipient_id, prayer_request_id, audio_path, prayer_requests(title)')
-          .or(`recipient_id.eq.${userId},sender_id.eq.${userId}`)
-          .order('created_at', { ascending: false })
-          .limit(50),
-        supabase
-          .from('connections')
-          .select('id, created_at, requester_id')
-          .eq('recipient_id', userId)
-          .eq('status', 'pending')
-          .order('created_at', { ascending: false })
-          .limit(50),
-      ]);
+  const { data: items = [], isLoading } = useInboxQuery();
+  const { markAsRead, unreadCount } = useInboxUnread();
 
-      const byId = new Map<string, string>();
-      const allIds = new Set<string>();
-      (eventsRes.data ?? []).forEach((e: any) => allIds.add(e.prayed_by_user_id));
-      (voiceRes.data ?? []).forEach((d: any) => { allIds.add(d.sender_id); allIds.add(d.recipient_id); });
-      (connectionsRes.data ?? []).forEach((c: any) => allIds.add(c.requester_id));
-      if (allIds.size > 0) {
-        const { data: profiles } = await supabase.from('profiles').select('id, first_name, last_name').in('id', [...allIds]);
-        (profiles ?? []).forEach((p: any) => byId.set(p.id, `${p.first_name} ${p.last_name}`));
-      }
-
-      const prayed: InboxItem[] = (eventsRes.data ?? []).map((e: any) => ({
-        type: 'prayed',
-        id: e.id,
-        name: byId.get(e.prayed_by_user_id) ?? 'Someone',
-        request_title: e.prayer_requests?.title ?? 'Request',
-        created_at: e.created_at,
-      }));
-      const voice: InboxItem[] = (voiceRes.data ?? []).map((d: any) => {
-        const isSent = d.sender_id === userId;
-        const otherId = isSent ? d.recipient_id : d.sender_id;
-        return {
-          type: 'voice' as const,
-          id: d.id,
-          request_title: d.prayer_requests?.title ?? 'Request',
-          created_at: d.created_at,
-          audio_path: d.audio_path,
-          role: isSent ? ('sent' as const) : ('received' as const),
-          other_name: byId.get(otherId) ?? 'Someone',
-        };
-      });
-      const connectionRequests: InboxItem[] = (connectionsRes.data ?? []).map((c: any) => ({
-        type: 'connection_request',
-        id: `conn-${c.id}`,
-        connection_id: c.id,
-        name: byId.get(c.requester_id) ?? 'Someone',
-        created_at: c.created_at,
-      }));
-
-      const merged = [...prayed, ...voice, ...connectionRequests].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-      return merged.slice(0, 80);
-    },
-    enabled: !!userId,
-  });
-
-  if (!userId) return null;
+  useFocusEffect(
+    useCallback(() => {
+      markAsRead();
+    }, [markAsRead])
+  );
 
   if (isLoading) {
     return (
@@ -113,11 +35,17 @@ export function InboxScreen() {
   }
 
   return (
-    <FlatList
-      data={items}
-      keyExtractor={(item) => `${item.type}-${item.id}`}
-      contentContainerStyle={styles.list}
-      renderItem={({ item }) => {
+    <View style={styles.container}>
+      <View style={styles.clearRow}>
+        <TouchableOpacity onPress={markAsRead} style={styles.clearBtn}>
+          <Text style={styles.clearBtnText}>Mark all as read</Text>
+        </TouchableOpacity>
+      </View>
+      <FlatList
+        data={items}
+        keyExtractor={(item) => `${item.type}-${item.id}`}
+        contentContainerStyle={styles.list}
+        renderItem={({ item }) => {
         if (item.type === 'prayed') {
           return (
             <Card style={styles.card}>
@@ -131,7 +59,8 @@ export function InboxScreen() {
         }
         return <ConnectionRequestInboxItem item={item} respondToRequest={respondToRequest} />;
       }}
-    />
+      />
+    </View>
   );
 }
 
@@ -287,6 +216,9 @@ function VoicePrayerInboxItem({ item }: { item: Extract<InboxItem, { type: 'voic
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  clearRow: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 4, flexDirection: 'row', justifyContent: 'flex-end' },
+  clearBtn: { paddingVertical: 6, paddingHorizontal: 12 },
+  clearBtnText: { fontSize: typography.sizes.sm, color: colors.primary },
   list: { padding: 24 },
   card: { marginBottom: 12 },
   body: { fontSize: typography.sizes.base, color: colors.text },

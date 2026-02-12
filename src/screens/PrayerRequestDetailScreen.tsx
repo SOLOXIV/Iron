@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../navigation/types';
 import { useAuth } from '../hooks/useAuth';
 import { useSinglePrayerRequest } from '../hooks/usePrayerRequests';
-import { usePrayerEventsForRequest } from '../hooks/usePrayerEvents';
+import { usePrayerEventsForRequest, useVoicePrayersForRequest, type VoicePrayerForRequest } from '../hooks/usePrayerEvents';
 import { useUpdatePrayerRequest } from '../hooks/usePrayerRequests';
 import { Card, StatusPill, Button } from '../components';
 import { useToast } from '../context/ToastContext';
+import { supabase } from '../lib/supabase';
 import { colors, typography } from '../theme';
 import type { PrayerRequestStatus } from '../types/database';
 
@@ -30,6 +31,7 @@ export function PrayerRequestDetailScreen() {
   const { show } = useToast();
   const { data: request, isLoading } = useSinglePrayerRequest(requestId);
   const { data: myEvents = [] } = usePrayerEventsForRequest(requestId, userId);
+  const { data: voicePrayers = [] } = useVoicePrayersForRequest(requestId, userId);
   const updateRequest = useUpdatePrayerRequest();
 
   const [displayStatus, setDisplayStatus] = useState<PrayerRequestStatus | null>(null);
@@ -98,6 +100,15 @@ export function PrayerRequestDetailScreen() {
         </>
       )}
 
+      <Text style={styles.sectionTitle}>Voice prayers</Text>
+      {voicePrayers.length === 0 ? (
+        <Text style={styles.muted}>None yet</Text>
+      ) : (
+        voicePrayers.map((vp) => (
+          <VoicePrayerDetailItem key={vp.id} item={vp} userId={userId!} />
+        ))
+      )}
+
       <Text style={styles.sectionTitle}>Recent prayers from you</Text>
       {myEvents.length === 0 ? (
         <Text style={styles.muted}>None yet</Text>
@@ -112,6 +123,52 @@ export function PrayerRequestDetailScreen() {
   );
 }
 
+function VoicePrayerDetailItem({ item, userId }: { item: VoicePrayerForRequest; userId: string }) {
+  const [loading, setLoading] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [sound, setSound] = useState<any>(null);
+  const isReceived = item.recipient_id === userId;
+  const label = isReceived ? `${item.sender_name} sent you a voice prayer` : `You sent to ${item.recipient_name}`;
+
+  const loadAndPlay = async () => {
+    setLoading(true);
+    try {
+      const { Audio } = await import('expo-av');
+      const { data: url } = await supabase.storage.from('voice-prayers').createSignedUrl(item.audio_path, 3600);
+      if (!url?.signedUrl) return;
+      const { sound: s } = await Audio.Sound.createAsync({ uri: url.signedUrl });
+      setSound(s);
+      s.setOnPlaybackStatusUpdate((status) => {
+        if (status?.isLoaded && status.didJustFinish) setPlaying(false);
+      });
+      await s.playAsync();
+      setPlaying(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggle = () => {
+    if (sound) {
+      if (playing) sound.pauseAsync();
+      else sound.playAsync();
+      setPlaying(!playing);
+    } else loadAndPlay();
+  };
+
+  useEffect(() => () => { sound?.unloadAsync(); }, [sound]);
+
+  return (
+    <Card style={styles.voiceCard}>
+      <Text style={styles.voiceLabel}>{label}</Text>
+      <Text style={styles.muted}>{new Date(item.created_at).toLocaleString()}</Text>
+      <TouchableOpacity onPress={loading ? undefined : toggle} style={styles.playBtn} disabled={loading}>
+        {loading ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={styles.playBtnText}>{playing ? 'Pause' : 'Play'}</Text>}
+      </TouchableOpacity>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: 24 },
@@ -123,5 +180,9 @@ const styles = StyleSheet.create({
   statusBtn: { marginBottom: 8 },
   archiveBtn: { marginTop: 8 },
   eventItem: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginBottom: 4 },
+  voiceCard: { marginBottom: 12 },
+  voiceLabel: { fontSize: typography.sizes.base, color: colors.text },
+  playBtn: { marginTop: 8, paddingVertical: 8, alignItems: 'center' },
+  playBtnText: { fontSize: typography.sizes.sm, color: colors.primary, fontWeight: typography.weights.medium },
   muted: { fontSize: typography.sizes.base, color: colors.textMuted },
 });

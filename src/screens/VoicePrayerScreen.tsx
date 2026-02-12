@@ -107,6 +107,7 @@ export function VoicePrayerScreen() {
         recipientUserId: request.owner_id,
         senderFirstName: profile?.first_name ?? 'Someone',
         prayerRequestTitle: request.title,
+        isVoicePrayer: true,
       });
 
       show('Voice prayer sent', 'success');

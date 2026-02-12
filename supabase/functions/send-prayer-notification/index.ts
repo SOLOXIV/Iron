@@ -14,6 +14,8 @@ interface Payload {
   recipientUserId: string;
   senderFirstName: string;
   prayerRequestTitle: string;
+  /** If true, body is "[First name] sent you a voice prayer for [prayer request title]." */
+  isVoicePrayer?: boolean;
 }
 
 serve(async (req) => {
@@ -27,7 +29,7 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body: Payload = await req.json();
-    const { recipientUserId, senderFirstName, prayerRequestTitle } = body;
+    const { recipientUserId, senderFirstName, prayerRequestTitle, isVoicePrayer } = body;
 
     if (!recipientUserId || !senderFirstName || !prayerRequestTitle) {
       return new Response(
@@ -48,7 +50,9 @@ serve(async (req) => {
       );
     }
 
-    const message = `${senderFirstName} prayed for you about ${prayerRequestTitle}`;
+    const message = isVoicePrayer
+      ? `${senderFirstName} sent you a voice prayer for ${prayerRequestTitle}.`
+      : `${senderFirstName} prayed for you about ${prayerRequestTitle}`;
     const expoPushMessages = tokens.map((t) => ({
       to: t.expo_push_token,
       title: 'Iron',
