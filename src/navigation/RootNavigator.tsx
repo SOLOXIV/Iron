@@ -17,7 +17,7 @@ export function RootNavigator() {
       setFaceIdUnlocked(false);
       return;
     }
-    getFaceIdEnabled().then(setFaceIdEnabled);
+    getFaceIdEnabled().then(setFaceIdEnabled).catch(() => setFaceIdEnabled(false));
   }, [session]);
 
   if (loading) {

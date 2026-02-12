@@ -8,6 +8,8 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import { registerPushToken } from './src/lib/api';
 import { useAuth } from './src/hooks/useAuth';
 import { subscribeToOAuthDeepLinks, createSessionFromUrl } from './src/lib/socialAuth';
+import { AppErrorBoundary } from './src/components/AppErrorBoundary';
+import { ConfigGuard } from './src/components/ConfigGuard';
 import * as Notifications from 'expo-notifications';
 
 Notifications.setNotificationHandler({
@@ -49,15 +51,19 @@ function PushRegistration() {
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <NavigationContainer>
-          <OAuthDeepLinkHandler />
-          <PushRegistration />
-          <RootNavigator />
-        </NavigationContainer>
-      </ToastProvider>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <ConfigGuard>
+            <NavigationContainer>
+              <OAuthDeepLinkHandler />
+              <PushRegistration />
+              <RootNavigator />
+            </NavigationContainer>
+          </ConfigGuard>
+        </ToastProvider>
+      </QueryClientProvider>
       <StatusBar style="dark" />
-    </QueryClientProvider>
+    </AppErrorBoundary>
   );
 }

@@ -12,15 +12,23 @@ export function useAuth() {
     supabase.auth.getSession().then(async ({ data: { session: s } }) => {
       setSession(s);
       if (s?.user?.id) {
-        let p = await fetchProfile(s.user.id);
-        if (!p) {
-          await ensureProfile(s.user);
-          p = await fetchProfile(s.user.id);
+        try {
+          let p = await fetchProfile(s.user.id);
+          if (!p) {
+            await ensureProfile(s.user);
+            p = await fetchProfile(s.user.id);
+          }
+          setProfile(p);
+        } catch {
+          setProfile(null);
         }
-        setProfile(p);
       } else {
         setProfile(null);
       }
+      setLoading(false);
+    }).catch(() => {
+      setSession(null);
+      setProfile(null);
       setLoading(false);
     });
 
@@ -28,12 +36,16 @@ export function useAuth() {
       async (_event, s) => {
         setSession(s);
         if (s?.user?.id) {
-          let p = await fetchProfile(s.user.id);
-          if (!p) {
-            await ensureProfile(s.user);
-            p = await fetchProfile(s.user.id);
+          try {
+            let p = await fetchProfile(s.user.id);
+            if (!p) {
+              await ensureProfile(s.user);
+              p = await fetchProfile(s.user.id);
+            }
+            setProfile(p);
+          } catch {
+            setProfile(null);
           }
-          setProfile(p);
         } else {
           setProfile(null);
         }

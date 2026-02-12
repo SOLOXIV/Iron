@@ -5,6 +5,9 @@ import * as SecureStore from 'expo-secure-store';
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
+export const isSupabaseConfigured = (): boolean =>
+  Boolean(supabaseUrl && supabaseAnonKey && supabaseUrl.startsWith('http'));
+
 // Expo SecureStore adapter for session persistence
 const ExpoSecureStoreAdapter = {
   getItem: async (key: string) => {
