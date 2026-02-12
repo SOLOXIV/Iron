@@ -90,11 +90,22 @@ export function VoicePrayerScreen() {
       const path = `${request.owner_id}/${request.id}/${prayerEventId}.m4a`;
       const response = await fetch(recordingUri);
       const arrayBuffer = await response.arrayBuffer();
-      const { error: uploadError } = await supabase.storage.from('voice-prayers').upload(path, arrayBuffer, {
-        contentType: 'audio/mp4',
-        upsert: true,
+
+      const { data: signData, error: signError } = await supabase.storage
+        .from('voice-prayers')
+        .createSignedUploadUrl(path, { upsert: true });
+      if (signError) throw signError;
+      if (!signData?.signedUrl || !signData?.token) throw new Error('No signed URL');
+
+      const uploadResponse = await fetch(signData.signedUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'audio/mp4' },
+        body: arrayBuffer,
       });
-      if (uploadError) throw uploadError;
+      if (!uploadResponse.ok) {
+        const errText = await uploadResponse.text();
+        throw new Error(errText || `Upload ${uploadResponse.status}`);
+      }
 
       const { error: insertError } = await supabase.from('voice_prayers').insert({
         prayer_event_id: prayerEventId,
@@ -114,7 +125,8 @@ export function VoicePrayerScreen() {
       show('Voice prayer sent', 'success');
       navigation.goBack();
     } catch (e) {
-      show('Failed to send voice prayer', 'error');
+      const message = e instanceof Error ? e.message : 'Failed to send voice prayer';
+      show(message, 'error');
     } finally {
       setSending(false);
     }
