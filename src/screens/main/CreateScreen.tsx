@@ -183,23 +183,23 @@ function CreateFormHeader({
       </View>
 
       <Text style={styles.label}>Visible to</Text>
-      <View style={styles.visibilityRow}>
-        <TouchableOpacity
-          style={[styles.visibilityChip, visibilityAll && styles.visibilityChipActive]}
-          onPress={onSelectAllFriends}
-        >
-          <Text style={[styles.visibilityChipText, visibilityAll && styles.visibilityChipTextActive]}>All friends</Text>
-        </TouchableOpacity>
-        {forMe && (
-          <TouchableOpacity
-            style={[styles.visibilityChip, !visibilityAll && styles.visibilityChipActive]}
-            onPress={() => setVisibilityAll(false)}
-          >
-            <Text style={[styles.visibilityChipText, !visibilityAll && styles.visibilityChipTextActive]}>Select people</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-      {forMe && !visibilityAll && connections.length > 0 && (
+      {forMe ? (
+        <>
+          <View style={styles.visibilityRow}>
+            <TouchableOpacity
+              style={[styles.visibilityChip, visibilityAll && styles.visibilityChipActive]}
+              onPress={onSelectAllFriends}
+            >
+              <Text style={[styles.visibilityChipText, visibilityAll && styles.visibilityChipTextActive]}>All friends</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.visibilityChip, !visibilityAll && styles.visibilityChipActive]}
+              onPress={() => setVisibilityAll(false)}
+            >
+              <Text style={[styles.visibilityChipText, !visibilityAll && styles.visibilityChipTextActive]}>Select people</Text>
+            </TouchableOpacity>
+          </View>
+          {!visibilityAll && connections.length > 0 && (
         <View style={styles.visibleToSection}>
           <Text style={styles.hint}>Select who can see this request and receive a notification:</Text>
           {connections.map((c) => {
@@ -217,6 +217,12 @@ function CreateFormHeader({
           })}
           {error.visibleTo ? <Text style={styles.errorText}>{error.visibleTo}</Text> : null}
         </View>
+          )}
+        </>
+      ) : (
+        <Text style={styles.hint}>
+          Only you and {selectedPerson ? `${selectedPerson.first_name} ${selectedPerson.last_name}` : 'this person'} will see this request.
+        </Text>
       )}
 
       <Button title="Create" onPress={submit} loading={createPending} style={styles.submit} />
@@ -280,8 +286,10 @@ export function CreateScreen() {
     if (!validate() || !userId) return;
     const ownerId = forMe ? userId : selectedUserId!;
     try {
-      const visibility_type = forMe && !visibilityAll ? 'selected' : 'all';
-      const visible_to_user_ids = forMe && !visibilityAll ? visibleToUserIds : undefined;
+      const visibility_type = forMe ? (visibilityAll ? 'all' : 'selected') : 'selected';
+      const visible_to_user_ids = forMe
+        ? (visibilityAll ? undefined : visibleToUserIds)
+        : [userId!, ownerId];
 
       await createRequest.mutateAsync({
         owner_id: ownerId,
@@ -309,12 +317,17 @@ export function CreateScreen() {
         });
       }
       show('Request created', 'success');
+      // Clear all form fields so they're reset when user returns to Create
+      setTitle('');
+      setDescription('');
+      setSelectedUserId(null);
+      setPersonSearchQuery('');
+      setVisibilityAll(true);
+      setVisibleToUserIds([]);
+      setPresetIndex(0);
+      setError({});
       const person = connections.find((c) => c.other.id === ownerId)?.other;
       if (person) navigation.getParent()?.navigate('PersonPray', { person });
-      else {
-        setTitle('');
-        setDescription('');
-      }
     } catch (e: unknown) {
       const message = e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : typeof e === 'string' ? e : 'Could not create request. Try again.';
       show(message, 'error');

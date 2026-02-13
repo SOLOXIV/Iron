@@ -17,6 +17,7 @@ import {
   cancelDailyReminder,
   applyDailyReminderSettings,
 } from '../../lib/dailyReminder';
+import { getProfileCache, setProfileCache } from '../../lib/profileCache';
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 
@@ -63,6 +64,17 @@ export function SettingsScreen() {
   const [profileSavedAt, setProfileSavedAt] = useState<number | null>(null);
   const debouncedUsername = useDebounce(username, 400);
   const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    getProfileCache(userId).then((cached) => {
+      if (cached) {
+        setFirstName(cached.first_name ?? '');
+        setLastName(cached.last_name ?? '');
+        setUsername(cached.username ?? '');
+      }
+    });
+  }, [userId]);
 
   useEffect(() => {
     if (profile) {
@@ -120,6 +132,11 @@ export function SettingsScreen() {
         username: normalizedUsername,
       }).eq('id', userId);
       if (error) throw error;
+      await setProfileCache(userId, {
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        username: normalizedUsername,
+      });
       queryClient.invalidateQueries({ queryKey: ['profile', userId] });
       setProfileSavedAt(Date.now());
       show('Profile saved', 'success');
