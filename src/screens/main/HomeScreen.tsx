@@ -233,7 +233,6 @@ function PrayerCard({
           />
           <Button
             title="Voice prayer"
-            variant="secondary"
             onPress={handleVoicePrayer}
             style={styles.prayButton}
           />
@@ -260,7 +259,9 @@ const styles = StyleSheet.create({
   footerLoader: { paddingVertical: 16, alignItems: 'center' },
   prayerCardBox: {
     marginBottom: 16,
-    backgroundColor: colors.prayerCardBg,
+    backgroundColor: colors.prayerCardBgGlass,
+    borderWidth: 1,
+    borderColor: colors.prayerCardBorderGlass,
     borderRadius: 12,
     minHeight: 300,
     alignItems: 'center',

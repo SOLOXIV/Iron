@@ -74,9 +74,21 @@ export function useCreatePrayerRequest() {
       start_date: string;
       end_date?: string | null;
       status?: PrayerRequestStatus;
+      visibility_type?: 'all' | 'selected';
+      visible_to_user_ids?: string[];
     }) => {
-      const { data, error } = await supabase.from('prayer_requests').insert(payload).select().single();
+      const { visibility_type = 'all', visible_to_user_ids = [], ...rest } = payload;
+      const { data, error } = await supabase
+        .from('prayer_requests')
+        .insert({ ...rest, visibility_type })
+        .select()
+        .single();
       if (error) throw error;
+      if (visibility_type === 'selected' && visible_to_user_ids.length > 0) {
+        const rows = visible_to_user_ids.map((user_id) => ({ prayer_request_id: data.id, user_id }));
+        const { error: visError } = await supabase.from('prayer_request_visible_to').insert(rows);
+        if (visError) throw visError;
+      }
       return data;
     },
     onSuccess: () => {

@@ -9,7 +9,17 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let done = false;
+    const timeout = setTimeout(() => {
+      if (done) return;
+      done = true;
+      setSession(null);
+      setProfile(null);
+      setLoading(false);
+    }, 10000);
+
     supabase.auth.getSession().then(async ({ data: { session: s } }) => {
+      if (done) return;
       setSession(s);
       if (s?.user?.id) {
         try {
@@ -25,11 +35,17 @@ export function useAuth() {
       } else {
         setProfile(null);
       }
+      done = true;
+      clearTimeout(timeout);
       setLoading(false);
     }).catch(() => {
-      setSession(null);
-      setProfile(null);
-      setLoading(false);
+      if (!done) {
+        done = true;
+        clearTimeout(timeout);
+        setSession(null);
+        setProfile(null);
+        setLoading(false);
+      }
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
@@ -53,7 +69,10 @@ export function useAuth() {
       }
     );
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(timeout);
+    };
   }, []);
 
   return { session, profile, loading, userId: session?.user?.id };

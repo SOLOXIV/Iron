@@ -18,7 +18,17 @@ export function RootNavigator() {
       setFaceIdUnlocked(false);
       return;
     }
-    getFaceIdEnabled().then(setFaceIdEnabled).catch(() => setFaceIdEnabled(false));
+    let done = false;
+    const timeout = setTimeout(() => {
+      if (!done) {
+        done = true;
+        setFaceIdEnabled(false);
+      }
+    }, 5000);
+    getFaceIdEnabled()
+      .then((v) => { if (!done) { done = true; clearTimeout(timeout); setFaceIdEnabled(v); } })
+      .catch(() => { if (!done) { done = true; clearTimeout(timeout); setFaceIdEnabled(false); } });
+    return () => { clearTimeout(timeout); };
   }, [session]);
 
   if (loading) {

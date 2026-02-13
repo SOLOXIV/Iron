@@ -39,6 +39,9 @@ export const colors = {
   pillStillWaiting: '#FEF9C3',
   pillChanged: '#E0E7FF',
 
-  // Prayer card box
+  // Prayer card box (solid)
   prayerCardBg: '#E8E4DA',
+  // Prayer card glass – semi-transparent to show background
+  prayerCardBgGlass: 'rgba(232, 228, 218, 0.72)',
+  prayerCardBorderGlass: 'rgba(255, 255, 255, 0.5)',
 } as const;

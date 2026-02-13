@@ -64,3 +64,19 @@ export function useRespondToConnectionRequest() {
     },
   });
 }
+
+export function useRemoveConnection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (connectionId: string) => {
+      const { error } = await supabase.from('connections').delete().eq('id', connectionId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['connections'] });
+      qc.invalidateQueries({ queryKey: ['prayer-requests'] });
+      qc.invalidateQueries({ queryKey: ['home-feed'] });
+      qc.invalidateQueries({ queryKey: ['home-feed-infinite'] });
+    },
+  });
+}

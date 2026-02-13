@@ -1,5 +1,5 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Keyboard, TouchableWithoutFeedback } from 'react-native';
+import React, { useState, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Keyboard, TouchableWithoutFeedback, TextInput } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
@@ -20,12 +20,25 @@ const PRESETS = [
   { label: 'Ongoing', days: null },
 ];
 
+type ConnectionOther = { id: string; first_name: string; last_name: string };
+
 interface CreateFormHeaderProps {
   forMe: boolean;
   setForMe: (v: boolean) => void;
+  onSelectSomeoneElse: () => void;
   selectedUserId: string | null;
   setSelectedUserId: (v: string | null) => void;
-  connections: { other: { id: string; first_name: string; last_name: string } }[];
+  selectedPerson: ConnectionOther | null;
+  personSearchQuery: string;
+  setPersonSearchQuery: (v: string) => void;
+  personInputFocused: boolean;
+  setPersonInputFocused: (v: boolean) => void;
+  visibilityAll: boolean;
+  setVisibilityAll: (v: boolean) => void;
+  onSelectAllFriends: () => void;
+  visibleToUserIds: string[];
+  toggleVisibleTo: (userId: string) => void;
+  connections: { other: ConnectionOther }[];
   error: Record<string, string>;
   title: string;
   setTitle: (v: string) => void;
@@ -40,8 +53,19 @@ interface CreateFormHeaderProps {
 function CreateFormHeader({
   forMe,
   setForMe,
+  onSelectSomeoneElse,
   selectedUserId,
   setSelectedUserId,
+  selectedPerson,
+  personSearchQuery,
+  setPersonSearchQuery,
+  personInputFocused,
+  setPersonInputFocused,
+  visibilityAll,
+  setVisibilityAll,
+  onSelectAllFriends,
+  visibleToUserIds,
+  toggleVisibleTo,
   connections,
   error,
   title,
@@ -53,13 +77,38 @@ function CreateFormHeader({
   submit,
   createPending,
 }: CreateFormHeaderProps) {
+  const query = personSearchQuery.trim().toLowerCase();
+  const matches = useMemo(() => {
+    if (!query) return [];
+    return connections
+      .filter((c) => `${c.other.first_name} ${c.other.last_name}`.toLowerCase().includes(query))
+      .slice(0, 8);
+  }, [connections, query]);
+
+  const showDropdown = !forMe && personInputFocused && query.length >= 1;
+  const displayValue = selectedPerson ? `${selectedPerson.first_name} ${selectedPerson.last_name}` : personSearchQuery;
+
+  const handleSelect = (person: ConnectionOther) => {
+    setSelectedUserId(person.id);
+    setPersonSearchQuery('');
+    setPersonInputFocused(false);
+    Keyboard.dismiss();
+  };
+
+  const handleFocus = () => {
+    setPersonInputFocused(true);
+    if (selectedUserId) {
+      setSelectedUserId(null);
+    }
+  };
+
   return (
     <View style={styles.formSection}>
       <View style={styles.toggleRow}>
         <TouchableOpacity style={[styles.toggle, forMe && styles.toggleActive]} onPress={() => setForMe(true)}>
           <Text style={[styles.toggleText, forMe && styles.toggleTextActive]}>Me</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.toggle, !forMe && styles.toggleActive]} onPress={() => setForMe(false)}>
+        <TouchableOpacity style={[styles.toggle, !forMe && styles.toggleActive]} onPress={onSelectSomeoneElse}>
           <Text style={[styles.toggleText, !forMe && styles.toggleTextActive]}>Someone else</Text>
         </TouchableOpacity>
       </View>
@@ -67,19 +116,55 @@ function CreateFormHeader({
       {!forMe && (
         <View style={styles.section}>
           <Text style={styles.label}>Request is for</Text>
-          <Text style={styles.hint}>Select a friend to create a prayer request for them. They will be notified.</Text>
+          <Text style={styles.hint}>Type a friend's name to find them.</Text>
           {connections.length === 0 ? (
             <Text style={styles.emptyConnections}>You have no connections yet. Add someone from the Community tab first.</Text>
           ) : (
-            connections.map((c) => (
-              <TouchableOpacity
-                key={c.other.id}
-                onPress={() => setSelectedUserId(c.other.id)}
-                style={[styles.personOption, selectedUserId === c.other.id && styles.personOptionActive]}
-              >
-                <Text style={styles.personName}>{c.other.first_name} {c.other.last_name}</Text>
-              </TouchableOpacity>
-            ))
+            <View style={styles.personPickerWrap}>
+              <TextInput
+                style={[styles.personInput, error.owner && styles.personInputError]}
+                placeholder="Type name (e.g. John Smith)"
+                placeholderTextColor={colors.textMuted}
+                value={displayValue}
+                onChangeText={(t) => {
+                  setPersonSearchQuery(t);
+                  if (selectedUserId) setSelectedUserId(null);
+                }}
+                onFocus={handleFocus}
+                onBlur={() => setTimeout(() => setPersonInputFocused(false), 200)}
+                editable={true}
+                autoCapitalize="words"
+                autoCorrect={false}
+              />
+              {showDropdown && (
+                <View style={styles.dropdown}>
+                  {matches.length === 0 ? (
+                    <Text style={styles.dropdownEmpty}>No matches</Text>
+                  ) : (
+                    matches.map((c) => (
+                      <TouchableOpacity
+                        key={c.other.id}
+                        style={styles.dropdownItem}
+                        onPress={() => handleSelect(c.other)}
+                      >
+                        <Text style={styles.dropdownItemText}>{c.other.first_name} {c.other.last_name}</Text>
+                      </TouchableOpacity>
+                    ))
+                  )}
+                </View>
+              )}
+              {selectedPerson && (
+                <TouchableOpacity
+                  style={styles.clearSelection}
+                  onPress={() => {
+                    setSelectedUserId(null);
+                    setPersonSearchQuery('');
+                  }}
+                >
+                  <Text style={styles.clearSelectionText}>Clear selection</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
           {error.owner ? <Text style={styles.errorText}>{error.owner}</Text> : null}
         </View>
@@ -96,6 +181,43 @@ function CreateFormHeader({
           </TouchableOpacity>
         ))}
       </View>
+
+      <Text style={styles.label}>Visible to</Text>
+      <View style={styles.visibilityRow}>
+        <TouchableOpacity
+          style={[styles.visibilityChip, visibilityAll && styles.visibilityChipActive]}
+          onPress={onSelectAllFriends}
+        >
+          <Text style={[styles.visibilityChipText, visibilityAll && styles.visibilityChipTextActive]}>All friends</Text>
+        </TouchableOpacity>
+        {forMe && (
+          <TouchableOpacity
+            style={[styles.visibilityChip, !visibilityAll && styles.visibilityChipActive]}
+            onPress={() => setVisibilityAll(false)}
+          >
+            <Text style={[styles.visibilityChipText, !visibilityAll && styles.visibilityChipTextActive]}>Select people</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      {forMe && !visibilityAll && connections.length > 0 && (
+        <View style={styles.visibleToSection}>
+          <Text style={styles.hint}>Select who can see this request and receive a notification:</Text>
+          {connections.map((c) => {
+            const isSelected = visibleToUserIds.includes(c.other.id);
+            return (
+              <TouchableOpacity
+                key={c.other.id}
+                style={[styles.visibleToItem, isSelected && styles.visibleToItemActive]}
+                onPress={() => toggleVisibleTo(c.other.id)}
+              >
+                <Text style={styles.visibleToItemText}>{c.other.first_name} {c.other.last_name}</Text>
+                <Text style={styles.visibleToItemCheck}>{isSelected ? '✓' : ''}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          {error.visibleTo ? <Text style={styles.errorText}>{error.visibleTo}</Text> : null}
+        </View>
+      )}
 
       <Button title="Create" onPress={submit} loading={createPending} style={styles.submit} />
 
@@ -116,10 +238,24 @@ export function CreateScreen() {
 
   const [forMe, setForMe] = useState(true);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [personSearchQuery, setPersonSearchQuery] = useState('');
+  const [personInputFocused, setPersonInputFocused] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [presetIndex, setPresetIndex] = useState(0);
+  const [visibilityAll, setVisibilityAll] = useState(true);
+  const [visibleToUserIds, setVisibleToUserIds] = useState<string[]>([]);
   const [error, setError] = useState<Record<string, string>>({});
+
+  const toggleVisibleTo = useCallback((userId: string) => {
+    setVisibleToUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  }, []);
+
+  const selectedPerson = selectedUserId
+    ? connections.find((c) => c.other.id === selectedUserId)?.other ?? null
+    : null;
 
   const preset = PRESETS[presetIndex];
   const endDate = preset.days === null ? null : (() => {
@@ -135,6 +271,7 @@ export function CreateScreen() {
     const err: Record<string, string> = {};
     if (!title.trim()) err.title = 'Title is required';
     if (!forMe && !selectedUserId) err.owner = 'Select a friend';
+    if (forMe && !visibilityAll && visibleToUserIds.length === 0) err.visibleTo = 'Select at least one person';
     setError(err);
     return Object.keys(err).length === 0;
   };
@@ -143,6 +280,9 @@ export function CreateScreen() {
     if (!validate() || !userId) return;
     const ownerId = forMe ? userId : selectedUserId!;
     try {
+      const visibility_type = forMe && !visibilityAll ? 'selected' : 'all';
+      const visible_to_user_ids = forMe && !visibilityAll ? visibleToUserIds : undefined;
+
       await createRequest.mutateAsync({
         owner_id: ownerId,
         created_by_id: userId,
@@ -151,6 +291,8 @@ export function CreateScreen() {
         start_date: new Date().toISOString(),
         end_date: finalEndDate ? new Date(finalEndDate).toISOString() : null,
         status: 'active',
+        visibility_type,
+        visible_to_user_ids,
       });
       if (ownerId !== userId) {
         const creatorName = profile ? `${profile.first_name} ${profile.last_name}` : 'Someone';
@@ -163,6 +305,7 @@ export function CreateScreen() {
         await sendNewPrayerRequestToConnections({
           creatorUserId: userId,
           creatorFirstName: profile?.first_name ?? 'Someone',
+          recipientUserIds: visible_to_user_ids,
         });
       }
       show('Request created', 'success');
@@ -190,8 +333,19 @@ export function CreateScreen() {
     <CreateFormHeader
       forMe={forMe}
       setForMe={setForMe}
+      onSelectSomeoneElse={() => { setForMe(false); setVisibilityAll(true); setVisibleToUserIds([]); }}
       selectedUserId={selectedUserId}
       setSelectedUserId={setSelectedUserId}
+      selectedPerson={selectedPerson}
+      personSearchQuery={personSearchQuery}
+      setPersonSearchQuery={setPersonSearchQuery}
+      personInputFocused={personInputFocused}
+      setPersonInputFocused={setPersonInputFocused}
+      visibilityAll={visibilityAll}
+      setVisibilityAll={setVisibilityAll}
+      onSelectAllFriends={() => { setVisibilityAll(true); setVisibleToUserIds([]); }}
+      visibleToUserIds={visibleToUserIds}
+      toggleVisibleTo={toggleVisibleTo}
       connections={connections}
       error={error}
       title={title}
@@ -267,9 +421,40 @@ const styles = StyleSheet.create({
   toggleTextActive: { color: colors.surface },
   section: { marginBottom: 16 },
   label: { fontSize: typography.sizes.sm, fontWeight: typography.weights.medium, color: colors.textSecondary, marginBottom: 8 },
-  personOption: { padding: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 10, marginBottom: 8 },
-  personOptionActive: { borderColor: colors.primary, backgroundColor: colors.surfaceSubtle },
-  personName: { fontSize: typography.sizes.base, color: colors.text },
+  personPickerWrap: { position: 'relative', zIndex: 10 },
+  personInput: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: typography.sizes.base,
+    color: colors.text,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+  },
+  personInputError: { borderColor: colors.error },
+  dropdown: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    marginTop: 4,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    maxHeight: 220,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  dropdownItem: { paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
+  dropdownItemText: { fontSize: typography.sizes.base, color: colors.text },
+  dropdownEmpty: { paddingVertical: 12, paddingHorizontal: 14, fontSize: typography.sizes.sm, color: colors.textMuted },
+  clearSelection: { marginTop: 8, alignSelf: 'flex-start' },
+  clearSelectionText: { fontSize: typography.sizes.sm, color: colors.primary },
   hint: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginBottom: 12 },
   emptyConnections: { fontSize: typography.sizes.sm, color: colors.textMuted, fontStyle: 'italic', marginBottom: 8 },
   errorText: { fontSize: typography.sizes.xs, color: colors.error, marginTop: 4 },
@@ -278,6 +463,27 @@ const styles = StyleSheet.create({
   presetChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   presetChipText: { fontSize: typography.sizes.sm, color: colors.text },
   presetChipTextActive: { color: colors.surface },
+  visibilityRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  visibilityChip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
+  visibilityChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  visibilityChipText: { fontSize: typography.sizes.sm, color: colors.text },
+  visibilityChipTextActive: { color: colors.surface },
+  visibleToSection: { marginBottom: 16 },
+  visibleToItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    marginBottom: 8,
+  },
+  visibleToItemActive: { borderColor: colors.primary, backgroundColor: colors.surfaceSubtle },
+  visibleToItemText: { fontSize: typography.sizes.base, color: colors.text },
+  visibleToItemCheck: { fontSize: typography.sizes.base, color: colors.primary, fontWeight: typography.weights.semibold },
   submit: { marginTop: 8 },
   listSectionTitleWrap: { alignItems: 'center', marginTop: 24, marginBottom: 12 },
   listSectionTitle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text },

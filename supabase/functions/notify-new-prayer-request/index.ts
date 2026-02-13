@@ -12,6 +12,8 @@ const corsHeaders = {
 interface Payload {
   creatorUserId: string;
   creatorFirstName: string;
+  /** When provided, only notify these user IDs; otherwise notify all connections. */
+  recipientUserIds?: string[];
 }
 
 serve(async (req) => {
@@ -25,7 +27,7 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body: Payload = await req.json();
-    const { creatorUserId, creatorFirstName } = body;
+    const { creatorUserId, creatorFirstName, recipientUserIds } = body;
 
     if (!creatorUserId || !creatorFirstName) {
       return new Response(
@@ -34,24 +36,30 @@ serve(async (req) => {
       );
     }
 
-    const { data: connections, error: connError } = await supabase
-      .from('connections')
-      .select('requester_id, recipient_id')
-      .eq('status', 'accepted')
-      .or(`requester_id.eq.${creatorUserId},recipient_id.eq.${creatorUserId}`);
+    let connectionUserIds: Set<string>;
 
-    if (connError) {
-      return new Response(
-        JSON.stringify({ error: connError.message }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (recipientUserIds && recipientUserIds.length > 0) {
+      connectionUserIds = new Set(recipientUserIds);
+    } else {
+      const { data: connections, error: connError } = await supabase
+        .from('connections')
+        .select('requester_id, recipient_id')
+        .eq('status', 'accepted')
+        .or(`requester_id.eq.${creatorUserId},recipient_id.eq.${creatorUserId}`);
+
+      if (connError) {
+        return new Response(
+          JSON.stringify({ error: connError.message }),
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      connectionUserIds = new Set<string>();
+      (connections ?? []).forEach((c: { requester_id: string; recipient_id: string }) => {
+        const otherId = c.requester_id === creatorUserId ? c.recipient_id : c.requester_id;
+        connectionUserIds.add(otherId);
+      });
     }
-
-    const connectionUserIds = new Set<string>();
-    (connections ?? []).forEach((c: { requester_id: string; recipient_id: string }) => {
-      const otherId = c.requester_id === creatorUserId ? c.recipient_id : c.requester_id;
-      connectionUserIds.add(otherId);
-    });
 
     if (connectionUserIds.size === 0) {
       return new Response(

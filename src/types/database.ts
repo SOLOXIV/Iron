@@ -30,6 +30,8 @@ export interface Connection {
   updated_at: string;
 }
 
+export type PrayerRequestVisibility = 'all' | 'selected';
+
 export interface PrayerRequest {
   id: string;
   owner_id: string;
@@ -40,6 +42,7 @@ export interface PrayerRequest {
   end_date: string | null;
   status: PrayerRequestStatus;
   is_archived: boolean;
+  visibility_type: PrayerRequestVisibility;
   created_at: string;
   updated_at: string;
 }

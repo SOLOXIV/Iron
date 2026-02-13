@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ImageBackground } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ImageBackground, Alert } from 'react-native';
 
 const BACKGROUND_IMAGE = require('../../../Iron Background.png');
 import { useNavigation } from '@react-navigation/native';
@@ -8,7 +8,7 @@ import type { MainStackParamList } from '../../navigation/types';
 import { useAuth } from '../../hooks/useAuth';
 import { useConnections } from '../../hooks/useConnections';
 import { useActivePrayerRequestsForOwners } from '../../hooks/usePrayerRequests';
-import { useRespondToConnectionRequest } from '../../hooks/useConnections';
+import { useRespondToConnectionRequest, useRemoveConnection } from '../../hooks/useConnections';
 import { Card, EmptyState, Button } from '../../components';
 import { colors, typography } from '../../theme';
 import type { ConnectionWithProfile } from '../../types/database';
@@ -20,6 +20,7 @@ export function PeopleScreen() {
   const { userId } = useAuth();
   const { data: connections = [], isLoading } = useConnections(userId);
   const respond = useRespondToConnectionRequest();
+  const removeConnection = useRemoveConnection();
 
   const accepted = connections.filter((c) => c.status === 'accepted');
   const pendingIncoming = connections.filter((c) => c.status === 'pending' && c.recipient_id === userId);
@@ -33,18 +34,40 @@ export function PeopleScreen() {
     navigation.getParent()?.navigate('PersonPray', { person });
   };
 
+  const handleRemoveConnection = (item: ConnectionWithProfile) => {
+    Alert.alert(
+      'Remove connection',
+      `Remove ${item.other.first_name} ${item.other.last_name} from your community?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => removeConnection.mutate(item.id),
+        },
+      ]
+    );
+  };
+
   const renderConnection = (item: ConnectionWithProfile) => {
     const count = countByOwner[item.other.id] ?? 0;
     return (
-      <TouchableOpacity onPress={() => openPerson(item.other)} activeOpacity={0.8}>
-        <Card style={styles.row}>
+      <View style={styles.connectionRow}>
+        <TouchableOpacity onPress={() => openPerson(item.other)} activeOpacity={0.8} style={styles.connectionTap}>
           <View style={styles.avatar} />
           <View style={styles.rowText}>
             <Text style={styles.name}>{item.other.first_name} {item.other.last_name}</Text>
             <Text style={styles.meta}>{count} active request{count !== 1 ? 's' : ''}</Text>
           </View>
-        </Card>
-      </TouchableOpacity>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => handleRemoveConnection(item)}
+          style={styles.removeBtn}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        >
+          <Text style={styles.removeBtnText}>Remove</Text>
+        </TouchableOpacity>
+      </View>
     );
   };
 
@@ -96,13 +119,17 @@ export function PeopleScreen() {
       )}
 
       <Text style={styles.sectionTitle}>Connections</Text>
-      {accepted.length === 0 ? (
+          {accepted.length === 0 ? (
         <EmptyState title="No connections yet" message="Tap + to add someone." actionLabel="Add someone" onAction={() => navigation.getParent()?.navigate('AddPeople')} />
       ) : (
         <FlatList
           data={accepted}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => renderConnection(item)}
+          renderItem={({ item }) => (
+            <Card style={styles.row}>
+              {renderConnection(item)}
+            </Card>
+          )}
           contentContainerStyle={styles.list}
           ListEmptyComponent={null}
         />
@@ -117,6 +144,10 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   sectionTitle: { fontSize: typography.sizes.sm, fontWeight: typography.weights.semibold, color: colors.textSecondary, paddingHorizontal: 24, marginTop: 16, marginBottom: 8 },
   list: { padding: 24, paddingTop: 0 },
+  connectionRow: { flexDirection: 'row', alignItems: 'center' },
+  connectionTap: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  removeBtn: { paddingVertical: 8, paddingHorizontal: 12 },
+  removeBtnText: { fontSize: typography.sizes.sm, color: colors.error },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.border, marginRight: 12 },
   rowText: { flex: 1 },

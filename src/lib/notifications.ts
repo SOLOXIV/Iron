@@ -45,10 +45,11 @@ export async function sendRequestCreatedNotification(params: {
   return { data: json };
 }
 
-/** Notify all of the creator's connections that they requested a new prayer (for themselves). */
+/** Notify connections when creator requested a new prayer (for themselves). If recipientUserIds provided, only notify those; else notify all. */
 export async function sendNewPrayerRequestToConnections(params: {
   creatorUserId: string;
   creatorFirstName: string;
+  recipientUserIds?: string[];
 }) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return { error: 'Not authenticated' };
