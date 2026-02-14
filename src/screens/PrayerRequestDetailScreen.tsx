@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../navigation/types';
@@ -7,9 +7,11 @@ import { useAuth } from '../hooks/useAuth';
 import { useSinglePrayerRequest } from '../hooks/usePrayerRequests';
 import { usePrayerEventsForRequest, useVoicePrayersForRequest, type VoicePrayerForRequest } from '../hooks/usePrayerEvents';
 import { useUpdatePrayerRequest } from '../hooks/usePrayerRequests';
+import { useCommentsForRequest, useAddComment } from '../hooks/useComments';
 import { Card, StatusPill, Button } from '../components';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
+import { sendCommentNotification } from '../lib/notifications';
 import { colors, typography } from '../theme';
 import type { PrayerRequestStatus } from '../types/database';
 
@@ -27,12 +29,15 @@ const STATUS_LABELS: Record<PrayerRequestStatus, string> = {
 export function PrayerRequestDetailScreen() {
   const { params } = useRoute<Props['route']>();
   const { requestId, ownerId } = params;
-  const { userId } = useAuth();
+  const { userId, profile } = useAuth();
   const { show } = useToast();
   const { data: request, isLoading } = useSinglePrayerRequest(requestId);
   const { data: myEvents = [] } = usePrayerEventsForRequest(requestId, userId);
   const { data: voicePrayers = [] } = useVoicePrayersForRequest(requestId, userId);
+  const { data: comments = [], isLoading: commentsLoading } = useCommentsForRequest(requestId);
+  const addComment = useAddComment();
   const updateRequest = useUpdatePrayerRequest();
+  const [commentDraft, setCommentDraft] = useState('');
 
   const [displayStatus, setDisplayStatus] = useState<PrayerRequestStatus | null>(null);
   useEffect(() => {
@@ -63,6 +68,25 @@ export function PrayerRequestDetailScreen() {
     }
   };
 
+  const submitComment = async () => {
+    const body = commentDraft.trim();
+    if (!body || !userId || !requestId || !request) return;
+    try {
+      await addComment.mutateAsync({ prayer_request_id: requestId, user_id: userId, body });
+      setCommentDraft('');
+      show('Comment added', 'success');
+      if (request.owner_id !== userId) {
+        await sendCommentNotification({
+          recipientUserId: request.owner_id,
+          commenterFirstName: profile?.first_name ?? 'Someone',
+          prayerRequestTitle: request.title,
+        });
+      }
+    } catch {
+      show('Failed to add comment', 'error');
+    }
+  };
+
   if (isLoading || !request) {
     return (
       <View style={styles.container}>
@@ -73,8 +97,19 @@ export function PrayerRequestDetailScreen() {
 
   const timeframe = request.end_date ? new Date(request.end_date).toLocaleDateString() : 'Ongoing';
 
+  function formatCommentTime(iso: string) {
+    const d = new Date(iso);
+    const now = new Date();
+    const diff = now.getTime() - d.getTime();
+    if (diff < 60000) return 'Just now';
+    if (diff < 3600000) return `${Math.floor(diff / 60000)} min ago`;
+    if (diff < 86400000) return `${Math.floor(diff / 3600000)} hr ago`;
+    return d.toLocaleDateString();
+  }
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Card>
         <Text style={styles.title}>{request.title}</Text>
         {request.description ? <Text style={styles.desc}>{request.description}</Text> : null}
@@ -100,6 +135,40 @@ export function PrayerRequestDetailScreen() {
         </>
       )}
 
+      <Text style={styles.sectionTitle}>Comments</Text>
+      {commentsLoading ? (
+        <Text style={styles.muted}>Loading…</Text>
+      ) : comments.length === 0 ? (
+        <Text style={styles.muted}>No comments yet</Text>
+      ) : (
+        comments.map((c) => (
+          <Card key={c.id} style={styles.commentCard}>
+            <Text style={styles.commentAuthor}>{c.author_name}</Text>
+            <Text style={styles.commentBody}>{c.body}</Text>
+            <Text style={styles.commentTime}>{formatCommentTime(c.created_at)}</Text>
+          </Card>
+        ))
+      )}
+      <View style={styles.commentInputRow}>
+        <TextInput
+          style={styles.commentInput}
+          placeholder="Add a comment…"
+          placeholderTextColor={colors.textMuted}
+          value={commentDraft}
+          onChangeText={setCommentDraft}
+          multiline
+          maxLength={500}
+          editable={!addComment.isPending}
+        />
+        <Button
+          title="Post"
+          onPress={submitComment}
+          loading={addComment.isPending}
+          disabled={!commentDraft.trim()}
+          style={styles.commentSubmitBtn}
+        />
+      </View>
+
       <Text style={styles.sectionTitle}>Voice prayers</Text>
       {voicePrayers.length === 0 ? (
         <Text style={styles.muted}>None yet</Text>
@@ -120,6 +189,7 @@ export function PrayerRequestDetailScreen() {
         ))
       )}
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -171,7 +241,8 @@ function VoicePrayerDetailItem({ item, userId }: { item: VoicePrayerForRequest; 
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 24 },
+  scroll: { flex: 1 },
+  content: { padding: 24, paddingBottom: 32 },
   title: { fontSize: typography.sizes.xl, fontWeight: typography.weights.semibold, color: colors.text },
   desc: { fontSize: typography.sizes.base, color: colors.textSecondary, marginTop: 8 },
   meta: { fontSize: typography.sizes.sm, color: colors.textMuted, marginTop: 8 },
@@ -179,6 +250,25 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   statusBtn: { marginBottom: 8 },
   archiveBtn: { marginTop: 8 },
+  commentCard: { marginBottom: 8 },
+  commentAuthor: { fontSize: typography.sizes.sm, fontWeight: typography.weights.semibold, color: colors.text },
+  commentBody: { fontSize: typography.sizes.base, color: colors.textSecondary, marginTop: 4 },
+  commentTime: { fontSize: typography.sizes.xs, color: colors.textMuted, marginTop: 4 },
+  commentInputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 8 },
+  commentInput: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 100,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: colors.surface,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    fontSize: typography.sizes.base,
+    color: colors.text,
+  },
+  commentSubmitBtn: { minWidth: 72 },
   eventItem: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginBottom: 4 },
   voiceCard: { marginBottom: 12 },
   voiceLabel: { fontSize: typography.sizes.base, color: colors.text },

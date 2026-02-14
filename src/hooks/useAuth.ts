@@ -16,7 +16,7 @@ export function useAuth() {
       setSession(null);
       setProfile(null);
       setLoading(false);
-    }, 10000);
+    }, 20000);
 
     supabase.auth.getSession().then(async ({ data: { session: s } }) => {
       if (done) return;

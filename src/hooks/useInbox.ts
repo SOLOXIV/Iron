@@ -15,10 +15,11 @@ export type InboxItem =
       role: 'sent' | 'received';
       other_name: string;
     }
-  | { type: 'connection_request'; id: string; connection_id: string; name: string; created_at: string };
+  | { type: 'connection_request'; id: string; connection_id: string; name: string; created_at: string }
+  | { type: 'comment'; id: string; name: string; request_title: string; body: string; prayer_request_id: string; owner_id: string; created_at: string };
 
 async function fetchInboxItems(userId: string): Promise<InboxItem[]> {
-  const [eventsRes, voiceRes, connectionsRes] = await Promise.all([
+  const [eventsRes, voiceRes, connectionsRes, commentsRes] = await Promise.all([
     supabase
       .from('prayer_events')
       .select('id, created_at, prayed_by_user_id, prayer_request_id, prayer_requests(title)')
@@ -38,6 +39,11 @@ async function fetchInboxItems(userId: string): Promise<InboxItem[]> {
       .eq('status', 'pending')
       .order('created_at', { ascending: false })
       .limit(50),
+    supabase
+      .from('prayer_request_comments')
+      .select('id, created_at, user_id, body, prayer_request_id, prayer_requests(title, owner_id)')
+      .order('created_at', { ascending: false })
+      .limit(50),
   ]);
 
   const byId = new Map<string, string>();
@@ -45,6 +51,7 @@ async function fetchInboxItems(userId: string): Promise<InboxItem[]> {
   (eventsRes.data ?? []).forEach((e: any) => allIds.add(e.prayed_by_user_id));
   (voiceRes.data ?? []).forEach((d: any) => { allIds.add(d.sender_id); allIds.add(d.recipient_id); });
   (connectionsRes.data ?? []).forEach((c: any) => allIds.add(c.requester_id));
+  (commentsRes.data ?? []).forEach((c: any) => allIds.add(c.user_id));
   if (allIds.size > 0) {
     const { data: profiles } = await supabase.from('profiles').select('id, first_name, last_name').in('id', [...allIds]);
     (profiles ?? []).forEach((p: any) => byId.set(p.id, `${p.first_name} ${p.last_name}`));
@@ -78,7 +85,21 @@ async function fetchInboxItems(userId: string): Promise<InboxItem[]> {
     created_at: c.created_at,
   }));
 
-  const merged = [...prayed, ...voice, ...connectionRequests].sort(
+  const pr = (c: any) => c.prayer_requests;
+  const comments: InboxItem[] = (commentsRes.data ?? [])
+    .filter((c: any) => pr(c)?.owner_id === userId && c.user_id !== userId)
+    .map((c: any) => ({
+      type: 'comment' as const,
+      id: c.id,
+      name: byId.get(c.user_id) ?? 'Someone',
+      request_title: pr(c)?.title ?? 'Request',
+      body: c.body,
+      prayer_request_id: c.prayer_request_id,
+      owner_id: pr(c)?.owner_id ?? '',
+      created_at: c.created_at,
+    }));
+
+  const merged = [...prayed, ...voice, ...connectionRequests, ...comments].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );
   return merged.slice(0, 80);

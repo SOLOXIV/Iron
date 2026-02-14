@@ -67,6 +67,27 @@ export async function sendNewPrayerRequestToConnections(params: {
   return { data: json };
 }
 
+export async function sendCommentNotification(params: {
+  recipientUserId: string;
+  commenterFirstName: string;
+  prayerRequestTitle: string;
+}) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) return { error: 'Not authenticated' };
+
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/notify-comment`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify(params),
+  });
+  const json = await res.json();
+  if (!res.ok) return { error: json.error ?? 'Failed to send' };
+  return { data: json };
+}
+
 export async function sendConnectionRequestNotification(params: {
   recipientUserId: string;
   requesterName: string;

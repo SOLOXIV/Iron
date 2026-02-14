@@ -1,8 +1,9 @@
 import 'react-native-url-polyfill/auto';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ToastProvider } from './src/context/ToastContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { registerPushToken } from './src/lib/api';
@@ -22,6 +23,24 @@ Notifications.setNotificationHandler({
 });
 
 const queryClient = new QueryClient();
+
+/** Refetch data when app returns from background to fix stale connections/prayers. */
+function AppStateRefetch() {
+  const queryClient = useQueryClient();
+  const appState = useRef<AppStateStatus>(AppState.currentState);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (appState.current.match(/inactive|background/) && nextState === 'active') {
+        queryClient.invalidateQueries();
+      }
+      appState.current = nextState;
+    });
+    return () => sub.remove();
+  }, [queryClient]);
+
+  return null;
+}
 
 function PushRegistration() {
   const { userId } = useAuth();
@@ -44,6 +63,7 @@ export default function App() {
         <ToastProvider>
           <ConfigGuard>
             <NavigationContainer>
+              <AppStateRefetch />
               <PushRegistration />
               <RootNavigator />
             </NavigationContainer>

@@ -236,6 +236,12 @@ function PrayerCard({
             onPress={handleVoicePrayer}
             style={styles.prayButton}
           />
+          <Button
+            title="Comments"
+            variant="secondary"
+            onPress={() => (navigation.getParent() as any)?.navigate('PrayerRequestDetail', { requestId: item.id, ownerId: item.owner_id })}
+            style={styles.prayButton}
+          />
         </View>
       </View>
     </View>

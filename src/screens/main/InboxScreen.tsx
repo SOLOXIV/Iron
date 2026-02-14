@@ -1,6 +1,8 @@
 import React, { useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { MainStackParamList } from '../../navigation/types';
 import { supabase } from '../../lib/supabase';
 import { Card, EmptyState, Button } from '../../components';
 import { useRespondToConnectionRequest } from '../../hooks/useConnections';
@@ -8,15 +10,19 @@ import { useInboxQuery, useInboxUnread, type InboxItem } from '../../hooks/useIn
 import { colors, typography } from '../../theme';
 
 export function InboxScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList, 'Inbox'>>();
   const respondToRequest = useRespondToConnectionRequest();
   const { data: items = [], isLoading } = useInboxQuery();
-  const { markAsRead, unreadCount } = useInboxUnread();
+  const { markAsRead, unreadCount, lastSeenAt } = useInboxUnread();
 
   useFocusEffect(
     useCallback(() => {
-      markAsRead();
+      return () => { markAsRead(); };
     }, [markAsRead])
   );
+
+  const isUnread = (createdAt: string) =>
+    !lastSeenAt || new Date(createdAt) > new Date(lastSeenAt);
 
   if (isLoading) {
     return (
@@ -48,16 +54,37 @@ export function InboxScreen() {
         renderItem={({ item }) => {
         if (item.type === 'prayed') {
           return (
-            <Card style={styles.card}>
+            <Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
               <Text style={styles.body}>{item.name} prayed for you about '{item.request_title}'.</Text>
               <Text style={styles.time}>{formatTime(item.created_at)}</Text>
             </Card>
           );
         }
         if (item.type === 'voice') {
-          return <VoicePrayerInboxItem item={item} />;
+          return (
+            <View style={isUnread(item.created_at) ? styles.cardUnreadWrapper : styles.voiceWrapper}>
+              <VoicePrayerInboxItem item={item} />
+            </View>
+          );
         }
-        return <ConnectionRequestInboxItem item={item} respondToRequest={respondToRequest} />;
+        if (item.type === 'comment') {
+          return (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => navigation.navigate('PrayerRequestDetail', { requestId: item.prayer_request_id, ownerId: item.owner_id })}
+            >
+<Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
+              <Text style={styles.body} numberOfLines={3}>{item.name} commented on "{item.request_title}": {item.body}</Text>
+                <Text style={styles.time}>{formatTime(item.created_at)}</Text>
+              </Card>
+            </TouchableOpacity>
+          );
+        }
+        return (
+          <Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
+            <ConnectionRequestInboxItem item={item} respondToRequest={respondToRequest} />
+          </Card>
+        );
       }}
       />
     </View>
@@ -99,14 +126,14 @@ function ConnectionRequestInboxItem({
     }
   };
   return (
-    <Card style={styles.card}>
+    <>
       <Text style={styles.body}>{item.name} wants to connect with you.</Text>
       <Text style={styles.time}>{formatTime(item.created_at)}</Text>
       <View style={styles.connectionActions}>
         <Button title="Accept" onPress={handleAccept} loading={responding} style={styles.connectionBtn} />
         <Button title="Decline" variant="secondary" onPress={handleDecline} loading={responding} style={styles.connectionBtn} />
       </View>
-    </Card>
+    </>
   );
 }
 
@@ -221,6 +248,9 @@ const styles = StyleSheet.create({
   clearBtnText: { fontSize: typography.sizes.sm, color: colors.primary },
   list: { padding: 24 },
   card: { marginBottom: 12 },
+  cardUnread: { backgroundColor: 'rgba(87, 83, 78, 0.08)' },
+  cardUnreadWrapper: { backgroundColor: 'rgba(87, 83, 78, 0.08)', borderRadius: 12, marginBottom: 12 },
+  voiceWrapper: { marginBottom: 12 },
   body: { fontSize: typography.sizes.base, color: colors.text },
   time: { fontSize: typography.sizes.xs, color: colors.textMuted, marginTop: 4 },
   voiceCard: { marginBottom: 12 },

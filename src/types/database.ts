@@ -56,6 +56,14 @@ export interface PrayerEvent {
   created_at: string;
 }
 
+export interface PrayerRequestComment {
+  id: string;
+  prayer_request_id: string;
+  user_id: string;
+  body: string;
+  created_at: string;
+}
+
 export interface VoicePrayer {
   id: string;
   prayer_event_id: string;
