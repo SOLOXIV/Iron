@@ -13,6 +13,22 @@ import { ConfigGuard } from './src/components/ConfigGuard';
 import { supabase } from './src/lib/supabase';
 import * as Notifications from 'expo-notifications';
 
+/** Invalidate queries when user signs in so we fetch fresh data (avoids stale cache from previous session). */
+function SignInQueryInvalidate() {
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const hadSession = useRef(false);
+
+  useEffect(() => {
+    if (session && !hadSession.current) {
+      queryClient.invalidateQueries();
+    }
+    hadSession.current = !!session;
+  }, [session, queryClient]);
+
+  return null;
+}
+
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
@@ -67,6 +83,7 @@ export default function App() {
           <ConfigGuard>
             <NavigationContainer>
               <AppStateRefetch />
+              <SignInQueryInvalidate />
               <PushRegistration />
               <RootNavigator />
             </NavigationContainer>
