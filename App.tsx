@@ -40,7 +40,13 @@ Notifications.setNotificationHandler({
   }),
 });
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+    },
+  },
+});
 
 /** Refresh session when app returns from background, then refetch data to fix stale/empty connections/prayers. */
 function AppStateRefetch() {

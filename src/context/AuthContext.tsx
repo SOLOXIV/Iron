@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(null);
       setProfile(null);
       setLoading(false);
-    }, 20000);
+    }, 8000);
 
     (async () => {
       try {
@@ -94,8 +94,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         setSession(s);
-        if (s?.user?.id) await loadProfileForUser(s.user.id, s.user);
-        else setProfile(null);
+        if (s?.user?.id) {
+          loadProfileForUser(s.user.id, s.user); // fire-and-forget; don't block loading
+        } else {
+          setProfile(null);
+        }
+        done = true;
+        clearTimeout(timeout);
+        setLoading(false);
       } catch {
         if (!done) {
           done = true;
@@ -110,7 +116,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         clearTimeout(timeout);
         setLoading(false);
       }
-    })();
+    })().catch(() => {
+      if (!done) {
+        done = true;
+        clearTimeout(timeout);
+        setSession(null);
+        setProfile(null);
+        setLoading(false);
+      }
+    });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, s) => {
       setSession(s);
