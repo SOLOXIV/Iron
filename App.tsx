@@ -56,9 +56,10 @@ function AppStateRefetch() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       if (appState.current.match(/inactive|background/) && nextState === 'active') {
-        supabase.auth.refreshSession().then(() => {
-          queryClient.invalidateQueries();
-        });
+        // Don't call refreshSession() — it holds the auth lock and blocks all REST queries.
+        // Just invalidate queries; the Supabase client will use the stored session, and
+        // autoRefreshToken handles token refresh when needed.
+        queryClient.invalidateQueries();
       }
       appState.current = nextState;
     });

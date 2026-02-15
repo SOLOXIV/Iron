@@ -109,39 +109,52 @@ async function removeItemChunked(key: string, skipMain = false): Promise<void> {
   }
 }
 
-const STORAGE_GET_TIMEOUT_MS = 5000;
-function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
-  return Promise.race([
-    p,
-    new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} timeout after ${ms}ms`)), ms)),
-  ]);
+// In-memory cache so getItem/setItem resolve instantly. Supabase auth holds an internal
+// lock during refreshSession() and calls getItem/setItem while the lock is held. If those
+// are slow (SecureStore chunked reads/writes), every REST query is blocked until the lock
+// releases. With an in-memory cache, the lock is held for <1ms and REST is never blocked.
+const memoryCache = new Map<string, string>();
+let memoryCacheWarmed = false;
+
+async function warmCache(): Promise<void> {
+  if (memoryCacheWarmed) return;
+  memoryCacheWarmed = true;
+  try {
+    const key = `sb-${supabaseUrl.replace(/^https?:\/\//, '').split('.')[0]}-auth-token`;
+    const value = await getItemChunked(key);
+    if (value) memoryCache.set(key, value);
+  } catch {
+    // ignore — cache will be populated on next setItem
+  }
 }
 
 const ExpoSecureStoreAdapter = {
-  getItem: async (key: string) => {
-    diag('Storage', 'getItem start', 'info', { key: key.slice(0, 30) });
-    const start = Date.now();
-    try {
-      const value = await withTimeout(getItemChunked(key), STORAGE_GET_TIMEOUT_MS, 'Storage getItem');
-      diag('Storage', 'getItem done', 'info', { key: key.slice(0, 30), elapsed: Date.now() - start, hasValue: !!value });
-      return value;
-    } catch (e) {
-      diag('Storage', 'getItem error', 'error', { key: key.slice(0, 30), elapsed: Date.now() - start, err: String(e) });
-      throw e;
+  getItem: async (key: string): Promise<string | null> => {
+    // Return from in-memory cache if available (instant, no lock delay).
+    if (memoryCache.has(key)) {
+      return memoryCache.get(key) ?? null;
     }
+    // First read: load from SecureStore and cache.
+    const value = await getItemChunked(key);
+    if (value !== null) memoryCache.set(key, value);
+    return value;
   },
-  setItem: async (key: string, value: string) => {
-    diag('Storage', 'setItem start (non-blocking)', 'info', { key: key.slice(0, 30), size: value?.length });
-    // Persist in background so refreshSession() can resolve immediately. Chunked SecureStore
-    // can take 20+ seconds and was blocking the auth client, which then blocked all REST requests.
-    setItemChunked(key, value).then(
-      () => diag('Storage', 'setItem done (background)', 'info', { key: key.slice(0, 30) }),
-      (e) => diag('Storage', 'setItem error (background)', 'error', { key: key.slice(0, 30), err: String(e) })
+  setItem: async (key: string, value: string): Promise<void> => {
+    // Update in-memory cache immediately so the auth lock releases fast.
+    memoryCache.set(key, value);
+    // Persist to SecureStore in background (survives app restart).
+    setItemChunked(key, value).catch((e) =>
+      diag('Storage', 'background persist error', 'error', { key: key.slice(0, 30), err: String(e) })
     );
-    // Return immediately so Supabase auth doesn't block for 20+ seconds.
   },
-  removeItem: async (key: string) => removeItemChunked(key),
+  removeItem: async (key: string): Promise<void> => {
+    memoryCache.delete(key);
+    removeItemChunked(key).catch(() => {});
+  },
 };
+
+// Warm the cache so the first getItem (during Supabase client init) is instant.
+warmCache();
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   global: { fetch: loggedFetch },

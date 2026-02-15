@@ -228,51 +228,59 @@ export function useHomeFeedInfinite(connectionOwnerIds: string[]) {
       if (connectionOwnerIds.length === 0) return [];
       diag('Feed', 'query start', 'info', { pageParam, ownerCount: connectionOwnerIds.length });
       try {
-        return await withTimeout(
-          (async () => {
-            const from = pageParam * HOME_FEED_PAGE_SIZE;
-          const to = from + HOME_FEED_PAGE_SIZE - 1;
-          const { data: requests, error } = await supabase
-        .from('prayer_requests')
-        .select('*')
-        .in('owner_id', connectionOwnerIds)
-        .eq('is_archived', false)
-        .in('status', ['active', 'still_waiting', 'changed', 'answered'])
-        .order('created_at', { ascending: false })
-        .range(from, to);
-      if (error) throw error;
-      const now = new Date();
-      const filtered = (requests ?? []).filter((r) => !r.end_date || new Date(r.end_date) >= now);
-      const profileIds = new Set<string>();
-      filtered.forEach((r) => {
-        profileIds.add(r.owner_id);
-        profileIds.add(r.created_by_id);
-      });
-      if (profileIds.size === 0) return filtered.map((r) => ({ ...r, owner_name: 'Someone', owner_first_name: '', owner_last_name: '', created_by_name: 'Someone' }));
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('id, first_name, last_name')
-        .in('id', [...profileIds]);
-      const nameBy = new Map<string, string>();
-      const ownerNamesBy = new Map<string, { first_name: string; last_name: string }>();
-      (profiles ?? []).forEach((p: any) => {
-        nameBy.set(p.id, `${p.first_name} ${p.last_name}`);
-        ownerNamesBy.set(p.id, { first_name: p.first_name, last_name: p.last_name });
-      });
-      return filtered.map((r) => {
-        const owner = ownerNamesBy.get(r.owner_id);
-        return {
-          ...r,
-          owner_name: nameBy.get(r.owner_id) ?? 'Someone',
-          owner_first_name: owner?.first_name ?? '',
-          owner_last_name: owner?.last_name ?? '',
-          created_by_name: nameBy.get(r.created_by_id) ?? 'Someone',
-        };
-      });
-          })(),
-          QUERY_TIMEOUT_MS,
-          'Feed request timed out'
-        );
+        const from = pageParam * HOME_FEED_PAGE_SIZE;
+        const to = from + HOME_FEED_PAGE_SIZE - 1;
+        diag('Feed', 'fetching prayer_requests', 'info');
+        const { data: requests, error } = await supabase
+          .from('prayer_requests')
+          .select('*')
+          .in('owner_id', connectionOwnerIds)
+          .eq('is_archived', false)
+          .in('status', ['active', 'still_waiting', 'changed', 'answered'])
+          .order('created_at', { ascending: false })
+          .range(from, to);
+        if (error) throw error;
+        diag('Feed', 'prayer_requests done', 'info', { count: requests?.length ?? 0 });
+        const now = new Date();
+        const filtered = (requests ?? []).filter((r) => !r.end_date || new Date(r.end_date) >= now);
+        const profileIds = new Set<string>();
+        filtered.forEach((r) => {
+          profileIds.add(r.owner_id);
+          profileIds.add(r.created_by_id);
+        });
+        if (profileIds.size === 0) {
+          return filtered.map((r) => ({
+            ...r,
+            owner_name: 'Someone',
+            owner_first_name: '',
+            owner_last_name: '',
+            created_by_name: 'Someone',
+          }));
+        }
+        diag('Feed', 'fetching profiles', 'info', { profileCount: profileIds.size });
+        const { data: profiles } = await supabase
+          .from('profiles')
+          .select('id, first_name, last_name')
+          .in('id', [...profileIds]);
+        diag('Feed', 'profiles done', 'info', { count: profiles?.length ?? 0 });
+        const nameBy = new Map<string, string>();
+        const ownerNamesBy = new Map<string, { first_name: string; last_name: string }>();
+        (profiles ?? []).forEach((p: any) => {
+          nameBy.set(p.id, `${p.first_name} ${p.last_name}`);
+          ownerNamesBy.set(p.id, { first_name: p.first_name, last_name: p.last_name });
+        });
+        const result = filtered.map((r) => {
+          const owner = ownerNamesBy.get(r.owner_id);
+          return {
+            ...r,
+            owner_name: nameBy.get(r.owner_id) ?? 'Someone',
+            owner_first_name: owner?.first_name ?? '',
+            owner_last_name: owner?.last_name ?? '',
+            created_by_name: nameBy.get(r.created_by_id) ?? 'Someone',
+          };
+        });
+        diag('Feed', 'query success', 'info', { count: result.length });
+        return result;
       } catch (e) {
         diag('Feed', 'query error', 'error', { err: String(e) });
         throw e;

@@ -1,31 +1,23 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
-import { withTimeout } from '../lib/queryTimeout';
 import { log as diag } from '../lib/diagnostics';
 import type { Connection, ProfilePublic, ConnectionWithProfile } from '../types/database';
-
-const QUERY_TIMEOUT_MS = 90_000; // 90s — some networks / cold Supabase need much longer
 
 export function useConnections(userId: string | undefined) {
   const q = useQuery({
     queryKey: ['connections', userId],
-    retry: 1, // one retry so we give two full windows (90s each)
     queryFn: async (): Promise<ConnectionWithProfile[]> => {
       if (!userId) return [];
       diag('Connections', 'query start', 'info', { userId });
       try {
-        const { data, error } = await withTimeout(
-        supabase
-        .from('connections')
-        .select(`
-          *,
-          requester:profiles!requester_id(id, first_name, last_name, username, avatar_url),
-          recipient:profiles!recipient_id(id, first_name, last_name, username, avatar_url)
-        `)
-        .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`),
-        QUERY_TIMEOUT_MS,
-        'Connections request timed out'
-      );
+        const { data, error } = await supabase
+          .from('connections')
+          .select(`
+            *,
+            requester:profiles!requester_id(id, first_name, last_name, username, avatar_url),
+            recipient:profiles!recipient_id(id, first_name, last_name, username, avatar_url)
+          `)
+          .or(`requester_id.eq.${userId},recipient_id.eq.${userId}`);
         if (error) throw error;
         const result = (data ?? []).map((row: any) => {
           const other = row.requester_id === userId ? row.recipient : row.requester;
