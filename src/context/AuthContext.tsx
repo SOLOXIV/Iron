@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { log as diag } from '../lib/diagnostics';
 import type { Profile } from '../types/database';
 
@@ -66,101 +66,61 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    let done = false;
     diag('Auth', 'init start');
-    const timeout = setTimeout(() => {
-      if (done) return;
-      diag('Auth', '8s timeout fired (fail-safe)', 'warn');
-      done = true;
-      setSession(null);
-      setProfile(null);
-      setLoading(false);
-    }, 8000);
-
-    (async () => {
-      try {
-        diag('Auth', 'getSession...');
-        const { data: { session: stored } } = await supabase.auth.getSession();
-        diag('Auth', 'getSession done', 'info', { hasUser: !!stored?.user });
-        if (done) return;
-        if (!stored?.user) {
-          done = true;
-          clearTimeout(timeout);
-          setSession(null);
-          setProfile(null);
-          setLoading(false);
-          return;
-        }
-        diag('Auth', 'refreshSession...');
-        const { data: { session: s }, error } = await supabase.auth.refreshSession();
-        diag('Auth', 'refreshSession done', 'info', { ok: !error && !!s?.user, err: error?.message });
-        if (done) return;
-        if (error || !s?.user) {
-          await supabase.auth.signOut({ scope: 'local' });
-          done = true;
-          clearTimeout(timeout);
-          setSession(null);
-          setProfile(null);
-          setLoading(false);
-          return;
-        }
-        setSession(s);
-        if (s?.user?.id) {
-          loadProfileForUser(s.user.id, s.user); // fire-and-forget; don't block loading
-        } else {
-          setProfile(null);
-        }
-        done = true;
-        clearTimeout(timeout);
-        setLoading(false);
-      } catch (e) {
-        diag('Auth', 'init catch', 'error', { err: String(e) });
-        if (!done) {
-          done = true;
-          clearTimeout(timeout);
-          setSession(null);
-          setProfile(null);
-          setLoading(false);
-        }
-      }
-      if (!done) {
-        done = true;
-        clearTimeout(timeout);
-        setLoading(false);
-      }
-    })().catch(() => {
-      if (!done) {
-        done = true;
-        clearTimeout(timeout);
-        setSession(null);
-        setProfile(null);
-        setLoading(false);
-      }
+    const url = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').trim();
+    let supabaseHost: string | null = null;
+    try {
+      if (url) supabaseHost = new URL(url).hostname;
+    } catch {
+      // ignore invalid URL
+    }
+    diag('Auth', 'init', 'info', {
+      supabaseConfigured: isSupabaseConfigured(),
+      hasSupabaseUrl: !!url,
+      supabaseHost,
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, s) => {
-      diag('Auth', `onAuthStateChange: ${event}`, 'info', { hasUser: !!s?.user });
-      setSession(s);
-      if (s?.user?.id) {
-        try {
-          let p = await fetchProfile(s.user.id);
-          if (!p) {
-            await ensureProfile(s.user);
-            p = await fetchProfile(s.user.id);
-          }
-          setProfile(p);
-        } catch {
-          setProfile(null);
-        }
+    // Use getSession() to read the stored session immediately and show the app.
+    // Do NOT call refreshSession() here — it holds an internal auth lock that blocks
+    // ALL REST queries (connections, profiles, etc.) until it fully completes (including
+    // persisting the new session via storage.setItem). The Supabase client's built-in
+    // autoRefreshToken: true handles token refresh automatically in the background.
+    diag('Auth', 'getSession...');
+    supabase.auth.getSession().then(({ data: { session: stored } }) => {
+      diag('Auth', 'getSession done', 'info', { hasUser: !!stored?.user });
+      setSession(stored);
+      if (stored?.user?.id) {
+        setTimeout(() => loadProfileForUser(stored.user!.id, stored.user!), 0);
       } else {
         setProfile(null);
       }
       setLoading(false);
+    }).catch((e) => {
+      diag('Auth', 'getSession error', 'error', { err: String(e) });
+      setSession(null);
+      setProfile(null);
+      setLoading(false);
+    });
+
+    // Listen for auth state changes (sign-in, sign-out, token refresh).
+    // Do NOT await or call Supabase REST inside this handler — the auth client may
+    // hold a lock while notifying, causing deadlock. Defer profile loading via setTimeout.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      diag('Auth', `onAuthStateChange: ${event}`, 'info', { hasUser: !!s?.user });
+      setSession(s);
+      setLoading(false);
+
+      if (s?.user?.id) {
+        const userId = s.user.id;
+        const user = s.user;
+        setTimeout(() => loadProfileForUser(userId, user), 0);
+      } else {
+        setProfile(null);
+      }
     });
 
     return () => {
       subscription.unsubscribe();
-      clearTimeout(timeout);
     };
   }, [loadProfileForUser]);
 

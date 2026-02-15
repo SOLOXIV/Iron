@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, ImageBackground, RefreshControl, Pressable } from 'react-native';
 
 const BACKGROUND_IMAGE = require('../../../Iron Background.png');
@@ -9,6 +9,8 @@ import type { ProfilePublic } from '../../types/database';
 import { useAuth } from '../../hooks/useAuth';
 import { useAcceptedConnections } from '../../hooks/useConnections';
 import { useHomeFeedInfinite, type FeedPrayerRequest } from '../../hooks/usePrayerRequests';
+import { supabase } from '../../lib/supabase';
+import { log as diag } from '../../lib/diagnostics';
 import { useCreatePrayerEvent } from '../../hooks/usePrayerEvents';
 import { EmptyState, CardSkeleton, Button, StatusPill, DebugPanel } from '../../components';
 import { useToast } from '../../context/ToastContext';
@@ -33,6 +35,7 @@ export function HomeScreen() {
     data: connections = [],
     isLoading: loadingConn,
     isError: errorConn,
+    error: connectionsError,
     refetch: refetchConn,
   } = useAcceptedConnections(userId);
   const connectionOwnerIds = (connections ?? []).map((c) => c.other.id);
@@ -53,6 +56,30 @@ export function HomeScreen() {
   const count = feedItems.length;
   const [showDebug, setShowDebug] = useState(false);
   const debugTapCount = useRef(0);
+  const reachabilityChecked = useRef(false);
+
+  // One-time reachability check: can we reach Supabase at all? (helps debug timeouts)
+  useEffect(() => {
+    if (!userId || reachabilityChecked.current) return;
+    reachabilityChecked.current = true;
+    const start = Date.now();
+    const REACH_MS = 20000;
+    Promise.race([
+      supabase.from('profiles').select('id').eq('id', userId).limit(1).maybeSingle(),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), REACH_MS)),
+    ])
+      .then((result: any) => {
+        const elapsed = Date.now() - start;
+        if (result?.error) {
+          diag('Reachability', 'Supabase request failed', 'error', { elapsed, code: result.error.code, message: result.error.message });
+        } else {
+          diag('Reachability', 'Supabase reachable', 'info', { elapsed });
+        }
+      })
+      .catch((e) => {
+        diag('Reachability', 'Supabase unreachable or timed out', 'error', { elapsed: Date.now() - start, err: String(e?.message || e) });
+      });
+  }, [userId]);
 
   const isFirstFocus = useRef(true);
   useFocusEffect(
@@ -85,6 +112,11 @@ export function HomeScreen() {
     }
   }, []);
 
+  const handleRetry = useCallback(() => {
+    if (errorConn) refetchConn();
+    if (errorFeed) refetchFeed();
+  }, [errorConn, errorFeed, refetchConn, refetchFeed]);
+
   if (loading) {
     return (
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
@@ -113,11 +145,6 @@ export function HomeScreen() {
     );
   }
 
-  const handleRetry = useCallback(() => {
-    if (errorConn) refetchConn();
-    if (errorFeed) refetchFeed();
-  }, [errorConn, errorFeed, refetchConn, refetchFeed]);
-
   if (error) {
     return (
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
@@ -137,7 +164,11 @@ export function HomeScreen() {
         <View style={[styles.container, styles.containerTopPadding]}>
           <EmptyState
             title="Couldn't load"
-            message="Check your connection and try again. Tap Debug below for details."
+            message={
+              (connectionsError?.message ?? '').toLowerCase().includes('timeout')
+                ? 'Requests are timing out. Check your internet (try Wi‑Fi and cellular). Open Debug for details, then tap Retry.'
+                : 'Check your connection and try again. Tap Debug below for details.'
+            }
             actionLabel="Retry"
             onAction={handleRetry}
           />

@@ -4,11 +4,12 @@ import { withTimeout } from '../lib/queryTimeout';
 import { log as diag } from '../lib/diagnostics';
 import type { Connection, ProfilePublic, ConnectionWithProfile } from '../types/database';
 
-const QUERY_TIMEOUT_MS = 15_000;
+const QUERY_TIMEOUT_MS = 90_000; // 90s — some networks / cold Supabase need much longer
 
 export function useConnections(userId: string | undefined) {
   const q = useQuery({
     queryKey: ['connections', userId],
+    retry: 1, // one retry so we give two full windows (90s each)
     queryFn: async (): Promise<ConnectionWithProfile[]> => {
       if (!userId) return [];
       diag('Connections', 'query start', 'info', { userId });
