@@ -10,6 +10,7 @@ import { registerPushToken } from './src/lib/api';
 import { useAuth } from './src/hooks/useAuth';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import { ConfigGuard } from './src/components/ConfigGuard';
+import { supabase } from './src/lib/supabase';
 import * as Notifications from 'expo-notifications';
 
 Notifications.setNotificationHandler({
@@ -24,7 +25,7 @@ Notifications.setNotificationHandler({
 
 const queryClient = new QueryClient();
 
-/** Refetch data when app returns from background to fix stale connections/prayers. */
+/** Refresh session when app returns from background, then refetch data to fix stale/empty connections/prayers. */
 function AppStateRefetch() {
   const queryClient = useQueryClient();
   const appState = useRef<AppStateStatus>(AppState.currentState);
@@ -32,7 +33,9 @@ function AppStateRefetch() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       if (appState.current.match(/inactive|background/) && nextState === 'active') {
-        queryClient.invalidateQueries();
+        supabase.auth.refreshSession().then(() => {
+          queryClient.invalidateQueries();
+        });
       }
       appState.current = nextState;
     });
