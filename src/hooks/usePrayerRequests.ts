@@ -77,19 +77,32 @@ export function useCreatePrayerRequest() {
       visibility_type?: 'all' | 'selected';
       visible_to_user_ids?: string[];
     }) => {
-      const { visibility_type = 'all', visible_to_user_ids = [], ...rest } = payload;
-      const { data, error } = await supabase
-        .from('prayer_requests')
-        .insert({ ...rest, visibility_type })
-        .select()
-        .single();
+      const {
+        owner_id,
+        created_by_id,
+        title,
+        description = null,
+        start_date,
+        end_date = null,
+        status = 'active',
+        visibility_type = 'all',
+        visible_to_user_ids = [],
+      } = payload;
+      const { data, error } = await supabase.rpc('create_prayer_request', {
+        p_owner_id: owner_id,
+        p_created_by_id: created_by_id,
+        p_title: title,
+        p_description: description,
+        p_start_date: start_date,
+        p_end_date: end_date,
+        p_status: status,
+        p_visibility_type: visibility_type,
+        p_visible_to_user_ids: visibility_type === 'selected' && visible_to_user_ids.length > 0 ? visible_to_user_ids : [],
+      });
       if (error) throw error;
-      if (visibility_type === 'selected' && visible_to_user_ids.length > 0) {
-        const rows = visible_to_user_ids.map((user_id) => ({ prayer_request_id: data.id, user_id }));
-        const { error: visError } = await supabase.from('prayer_request_visible_to').insert(rows);
-        if (visError) throw visError;
-      }
-      return data;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row) throw new Error('No row returned');
+      return row as PrayerRequest;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['prayer-requests'] });

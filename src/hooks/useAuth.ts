@@ -18,35 +18,59 @@ export function useAuth() {
       setLoading(false);
     }, 20000);
 
-    supabase.auth.getSession().then(async ({ data: { session: s } }) => {
-      if (done) return;
-      setSession(s);
-      if (s?.user?.id) {
-        try {
-          let p = await fetchProfile(s.user.id);
-          if (!p) {
-            await ensureProfile(s.user);
-            p = await fetchProfile(s.user.id);
+    (async () => {
+      try {
+        const { data: { session: stored } } = await supabase.auth.getSession();
+        if (done) return;
+        if (!stored?.user) {
+          done = true;
+          clearTimeout(timeout);
+          setSession(null);
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
+        const { data: { session: s }, error } = await supabase.auth.refreshSession();
+        if (done) return;
+        if (error || !s?.user) {
+          await supabase.auth.signOut({ scope: 'local' });
+          done = true;
+          clearTimeout(timeout);
+          setSession(null);
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
+        setSession(s);
+        if (s?.user?.id) {
+          try {
+            let p = await fetchProfile(s.user.id);
+            if (!p) {
+              await ensureProfile(s.user);
+              p = await fetchProfile(s.user.id);
+            }
+            setProfile(p);
+          } catch {
+            setProfile(null);
           }
-          setProfile(p);
-        } catch {
+        } else {
           setProfile(null);
         }
-      } else {
-        setProfile(null);
+      } catch {
+        if (!done) {
+          done = true;
+          clearTimeout(timeout);
+          setSession(null);
+          setProfile(null);
+          setLoading(false);
+        }
       }
-      done = true;
-      clearTimeout(timeout);
-      setLoading(false);
-    }).catch(() => {
       if (!done) {
         done = true;
         clearTimeout(timeout);
-        setSession(null);
-        setProfile(null);
         setLoading(false);
       }
-    });
+    })();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, s) => {

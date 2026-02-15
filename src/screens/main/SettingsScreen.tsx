@@ -187,9 +187,18 @@ export function SettingsScreen() {
     return d;
   })();
 
+  const [signingOut, setSigningOut] = useState(false);
   const signOut = async () => {
-    await supabase.auth.signOut();
-    show('Signed out', 'success');
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+      show('Signed out', 'success');
+    } catch {
+      show('Could not sign out', 'error');
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -289,7 +298,7 @@ export function SettingsScreen() {
         </TouchableOpacity>
       </Card>
 
-      <Button title="Sign out" variant="secondary" onPress={signOut} style={styles.signOut} />
+      <Button title="Sign out" variant="secondary" onPress={signOut} loading={signingOut} style={styles.signOut} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
