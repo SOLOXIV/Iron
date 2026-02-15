@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { ToastProvider } from './src/context/ToastContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { registerPushToken } from './src/lib/api';
+import { AuthProvider } from './src/context/AuthContext';
 import { useAuth } from './src/hooks/useAuth';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import { ConfigGuard } from './src/components/ConfigGuard';
@@ -81,12 +82,14 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
           <ConfigGuard>
-            <NavigationContainer>
-              <AppStateRefetch />
-              <SignInQueryInvalidate />
-              <PushRegistration />
-              <RootNavigator />
-            </NavigationContainer>
+            <AuthProvider>
+              <NavigationContainer>
+                <AppStateRefetch />
+                <SignInQueryInvalidate />
+                <PushRegistration />
+                <RootNavigator />
+              </NavigationContainer>
+            </AuthProvider>
           </ConfigGuard>
         </ToastProvider>
       </QueryClientProvider>

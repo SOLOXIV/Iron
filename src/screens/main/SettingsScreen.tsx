@@ -188,14 +188,12 @@ export function SettingsScreen() {
   })();
 
   const [signingOut, setSigningOut] = useState(false);
+  const { signOut: authSignOut } = useAuth();
   const signOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
     try {
-      await Promise.race([
-        supabase.auth.signOut({ scope: 'local' }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
-      ]);
+      await authSignOut();
       show('Signed out', 'success');
     } catch {
       show('Could not sign out. Try again or restart the app.', 'error');
