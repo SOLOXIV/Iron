@@ -1,5 +1,5 @@
-import React, { useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, ImageBackground, RefreshControl } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, ImageBackground, RefreshControl, Pressable } from 'react-native';
 
 const BACKGROUND_IMAGE = require('../../../Iron Background.png');
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -10,7 +10,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAcceptedConnections } from '../../hooks/useConnections';
 import { useHomeFeedInfinite, type FeedPrayerRequest } from '../../hooks/usePrayerRequests';
 import { useCreatePrayerEvent } from '../../hooks/usePrayerEvents';
-import { EmptyState, CardSkeleton, Button, StatusPill } from '../../components';
+import { EmptyState, CardSkeleton, Button, StatusPill, DebugPanel } from '../../components';
 import { useToast } from '../../context/ToastContext';
 import { colors, typography } from '../../theme';
 
@@ -29,11 +29,17 @@ function formatFeedDate(iso: string) {
 export function HomeScreen() {
   const navigation = useNavigation<Nav>();
   const { userId } = useAuth();
-  const { data: connections = [], isLoading: loadingConn } = useAcceptedConnections(userId);
+  const {
+    data: connections = [],
+    isLoading: loadingConn,
+    isError: errorConn,
+    refetch: refetchConn,
+  } = useAcceptedConnections(userId);
   const connectionOwnerIds = (connections ?? []).map((c) => c.other.id);
   const {
     data,
     isLoading: loadingFeed,
+    isError: errorFeed,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -43,7 +49,10 @@ export function HomeScreen() {
 
   const feedItems = (data?.pages ?? []).flat();
   const loading = loadingConn || loadingFeed;
+  const error = errorConn || errorFeed;
   const count = feedItems.length;
+  const [showDebug, setShowDebug] = useState(false);
+  const debugTapCount = useRef(0);
 
   const isFirstFocus = useRef(true);
   useFocusEffect(
@@ -68,16 +77,73 @@ export function HomeScreen() {
     navigation.getParent()?.navigate('MainTabs', { screen: 'Create' });
   };
 
+  const handleDebugTap = useCallback(() => {
+    debugTapCount.current += 1;
+    if (debugTapCount.current >= 5) {
+      debugTapCount.current = 0;
+      setShowDebug(true);
+    }
+  }, []);
+
   if (loading) {
     return (
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-        <View style={styles.container}>
+        <DebugPanel
+          visible={showDebug}
+          onClose={() => setShowDebug(false)}
+          extra={{
+            userId,
+            loadingConn,
+            loadingFeed,
+            errorConn,
+            errorFeed,
+            connectionsCount: connections?.length ?? 0,
+            feedItemCount: feedItems.length,
+          }}
+        />
+        <Pressable onPress={handleDebugTap} style={styles.container}>
           <Text style={styles.subheader}>People are counting on your prayers today.</Text>
           <View style={styles.list}>
             <CardSkeleton />
             <CardSkeleton />
             <CardSkeleton />
           </View>
+        </Pressable>
+      </ImageBackground>
+    );
+  }
+
+  const handleRetry = useCallback(() => {
+    if (errorConn) refetchConn();
+    if (errorFeed) refetchFeed();
+  }, [errorConn, errorFeed, refetchConn, refetchFeed]);
+
+  if (error) {
+    return (
+      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
+        <DebugPanel
+          visible={showDebug}
+          onClose={() => setShowDebug(false)}
+          extra={{
+            userId,
+            loadingConn,
+            loadingFeed,
+            errorConn,
+            errorFeed,
+            connectionsCount: connections?.length ?? 0,
+            feedItemCount: feedItems.length,
+          }}
+        />
+        <View style={[styles.container, styles.containerTopPadding]}>
+          <EmptyState
+            title="Couldn't load"
+            message="Check your connection and try again. Tap Debug below for details."
+            actionLabel="Retry"
+            onAction={handleRetry}
+          />
+          <Pressable onPress={handleDebugTap} style={styles.debugTrigger}>
+            <Text style={styles.debugHint}>Debug (tap 5x)</Text>
+          </Pressable>
         </View>
       </ImageBackground>
     );
@@ -316,4 +382,6 @@ const styles = StyleSheet.create({
   },
   cardActions: { flexDirection: 'row', gap: 12, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' },
   prayButton: { flex: 1, minWidth: 120 },
+  debugTrigger: { padding: 16, alignItems: 'center' },
+  debugHint: { fontSize: typography.sizes.sm, color: colors.textMuted },
 });

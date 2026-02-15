@@ -8,6 +8,7 @@ export function SplashScreen() {
       <Text style={styles.logo}>Iron</Text>
       <Text style={styles.tagline}>Prayer</Text>
       <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
+      <Text style={styles.debugHint}>Tap 5x for debug</Text>
     </View>
   );
 }
@@ -31,5 +32,10 @@ const styles = StyleSheet.create({
   },
   spinner: {
     marginTop: 48,
+  },
+  debugHint: {
+    marginTop: 32,
+    fontSize: 12,
+    color: colors.textMuted,
   },
 });

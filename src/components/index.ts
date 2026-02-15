@@ -7,3 +7,4 @@ export { StatusPill } from './StatusPill';
 export { LoadingSkeleton, CardSkeleton } from './LoadingSkeleton';
 export { AppErrorBoundary } from './AppErrorBoundary';
 export { ConfigGuard } from './ConfigGuard';
+export { DebugPanel } from './DebugPanel';

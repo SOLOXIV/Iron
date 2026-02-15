@@ -1,6 +1,10 @@
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
+import { withTimeout } from '../lib/queryTimeout';
+import { log as diag } from '../lib/diagnostics';
 import type { PrayerRequest, PrayerRequestStatus } from '../types/database';
+
+const QUERY_TIMEOUT_MS = 15_000;
 
 const MY_REQUESTS_PAGE_SIZE = 20;
 
@@ -222,9 +226,13 @@ export function useHomeFeedInfinite(connectionOwnerIds: string[]) {
     queryKey: ['home-feed-infinite', connectionOwnerIds.sort().join(',')],
     queryFn: async ({ pageParam = 0 }): Promise<FeedPrayerRequest[]> => {
       if (connectionOwnerIds.length === 0) return [];
-      const from = pageParam * HOME_FEED_PAGE_SIZE;
-      const to = from + HOME_FEED_PAGE_SIZE - 1;
-      const { data: requests, error } = await supabase
+      diag('Feed', 'query start', 'info', { pageParam, ownerCount: connectionOwnerIds.length });
+      try {
+        return await withTimeout(
+          (async () => {
+            const from = pageParam * HOME_FEED_PAGE_SIZE;
+          const to = from + HOME_FEED_PAGE_SIZE - 1;
+          const { data: requests, error } = await supabase
         .from('prayer_requests')
         .select('*')
         .in('owner_id', connectionOwnerIds)
@@ -261,6 +269,14 @@ export function useHomeFeedInfinite(connectionOwnerIds: string[]) {
           created_by_name: nameBy.get(r.created_by_id) ?? 'Someone',
         };
       });
+          })(),
+          QUERY_TIMEOUT_MS,
+          'Feed request timed out'
+        );
+      } catch (e) {
+        diag('Feed', 'query error', 'error', { err: String(e) });
+        throw e;
+      }
     },
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length < HOME_FEED_PAGE_SIZE ? undefined : allPages.length,

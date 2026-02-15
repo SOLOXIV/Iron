@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { log as diag } from '../lib/diagnostics';
 import type { Profile } from '../types/database';
 
 type AuthContextValue = {
@@ -48,22 +49,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const loadProfileForUser = useCallback(async (userId: string, user: User) => {
+    diag('Auth', 'loadProfileForUser start', 'info', { userId });
     try {
       let p = await fetchProfile(userId);
       if (!p) {
+        diag('Auth', 'fetchProfile empty, ensureProfile', 'info');
         await ensureProfile(user);
         p = await fetchProfile(userId);
       }
       setProfile(p);
-    } catch {
+      diag('Auth', 'loadProfileForUser done', 'info', { hasProfile: !!p });
+    } catch (e) {
+      diag('Auth', 'loadProfileForUser error', 'error', { err: String(e) });
       setProfile(null);
     }
   }, []);
 
   useEffect(() => {
     let done = false;
+    diag('Auth', 'init start');
     const timeout = setTimeout(() => {
       if (done) return;
+      diag('Auth', '8s timeout fired (fail-safe)', 'warn');
       done = true;
       setSession(null);
       setProfile(null);
@@ -72,7 +79,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       try {
+        diag('Auth', 'getSession...');
         const { data: { session: stored } } = await supabase.auth.getSession();
+        diag('Auth', 'getSession done', 'info', { hasUser: !!stored?.user });
         if (done) return;
         if (!stored?.user) {
           done = true;
@@ -82,7 +91,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setLoading(false);
           return;
         }
+        diag('Auth', 'refreshSession...');
         const { data: { session: s }, error } = await supabase.auth.refreshSession();
+        diag('Auth', 'refreshSession done', 'info', { ok: !error && !!s?.user, err: error?.message });
         if (done) return;
         if (error || !s?.user) {
           await supabase.auth.signOut({ scope: 'local' });
@@ -102,7 +113,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         done = true;
         clearTimeout(timeout);
         setLoading(false);
-      } catch {
+      } catch (e) {
+        diag('Auth', 'init catch', 'error', { err: String(e) });
         if (!done) {
           done = true;
           clearTimeout(timeout);
@@ -126,7 +138,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, s) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, s) => {
+      diag('Auth', `onAuthStateChange: ${event}`, 'info', { hasUser: !!s?.user });
       setSession(s);
       if (s?.user?.id) {
         try {
