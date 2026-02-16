@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ImageBackground, Alert } from 'react-native';
+import React from 'react';
+import { View, Text, StyleSheet, FlatList, ImageBackground, Alert } from 'react-native';
 
 const BACKGROUND_IMAGE = require('../../../Iron Background.png');
 import { useNavigation } from '@react-navigation/native';
@@ -9,8 +9,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { useConnections } from '../../hooks/useConnections';
 import { useActivePrayerRequestsForOwners } from '../../hooks/usePrayerRequests';
 import { useRespondToConnectionRequest, useRemoveConnection } from '../../hooks/useConnections';
-import { Card, EmptyState, Button } from '../../components';
-import { colors, typography } from '../../theme';
+import { Card, EmptyState, Button, AnimatedListItem, PressableScale } from '../../components';
+import { colors, typography, spacing, radii, shadows } from '../../theme';
 import type { ConnectionWithProfile } from '../../types/database';
 
 type Nav = NativeStackNavigationProp<MainStackParamList, 'MainTabs'>;
@@ -49,110 +49,203 @@ export function PeopleScreen() {
     );
   };
 
-  const renderConnection = (item: ConnectionWithProfile) => {
+  const renderConnection = (item: ConnectionWithProfile, index: number) => {
     const count = countByOwner[item.other.id] ?? 0;
     return (
-      <View style={styles.connectionRow}>
-        <TouchableOpacity onPress={() => openPerson(item.other)} activeOpacity={0.8} style={styles.connectionTap}>
-          <View style={styles.avatar} />
-          <View style={styles.rowText}>
-            <Text style={styles.name}>{item.other.first_name} {item.other.last_name}</Text>
-            <Text style={styles.meta}>{count} active request{count !== 1 ? 's' : ''}</Text>
-          </View>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => handleRemoveConnection(item)}
-          style={styles.removeBtn}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <Text style={styles.removeBtnText}>Remove</Text>
-        </TouchableOpacity>
-      </View>
+      <AnimatedListItem index={index}>
+        <Card style={styles.connectionCard}>
+          <PressableScale onPress={() => openPerson(item.other)} style={styles.connectionTap}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>
+                {item.other.first_name.charAt(0)}{item.other.last_name.charAt(0)}
+              </Text>
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.name}>{item.other.first_name} {item.other.last_name}</Text>
+              <Text style={styles.meta}>{count} active request{count !== 1 ? 's' : ''}</Text>
+            </View>
+          </PressableScale>
+          <PressableScale
+            onPress={() => handleRemoveConnection(item)}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            activeScale={0.92}
+          >
+            <View style={styles.removeBtn}>
+              <Text style={styles.removeBtnText}>Remove</Text>
+            </View>
+          </PressableScale>
+        </Card>
+      </AnimatedListItem>
     );
   };
 
   if (isLoading) {
     return (
-      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-        <View style={styles.container}>
-          <EmptyState title="Loading…" message="" />
-        </View>
-      </ImageBackground>
+      <View style={styles.bgWrap}>
+        <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          <View style={styles.container}>
+            <EmptyState title="Loading…" message="" />
+          </View>
+        </ImageBackground>
+      </View>
     );
   }
 
   return (
-    <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-      <View style={styles.container}>
-        {pendingIncoming.length > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>Pending requests</Text>
-          {pendingIncoming.map((c) => (
-            <Card key={c.id} style={styles.row}>
-              <View style={styles.avatar} />
-              <View style={styles.rowText}>
-                <Text style={styles.name}>{c.other.first_name} {c.other.last_name}</Text>
-                <Text style={styles.meta}>@{c.other.username}</Text>
-              </View>
-              <View style={styles.actions}>
-                <Button title="Accept" onPress={() => respond.mutateAsync({ connectionId: c.id, status: 'accepted' })} style={styles.smallBtn} />
-                <Button title="Decline" variant="secondary" onPress={() => respond.mutateAsync({ connectionId: c.id, status: 'declined' })} style={styles.smallBtn} />
-              </View>
-            </Card>
-          ))}
-        </>
-      )}
-
-      {pendingOutgoing.length > 0 && (
-        <>
-          <Text style={styles.sectionTitle}>Sent</Text>
-          {pendingOutgoing.map((c) => (
-            <Card key={c.id} style={styles.row}>
-              <View style={styles.avatar} />
-              <View style={styles.rowText}>
-                <Text style={styles.name}>{c.other.first_name} {c.other.last_name}</Text>
-                <Text style={styles.meta}>Pending</Text>
-              </View>
-            </Card>
-          ))}
-        </>
-      )}
-
-      <Text style={styles.sectionTitle}>Connections</Text>
-          {accepted.length === 0 ? (
-        <EmptyState title="No connections yet" message="Tap + to add someone." actionLabel="Add someone" onAction={() => navigation.getParent()?.navigate('AddPeople')} />
-      ) : (
-        <FlatList
-          data={accepted}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <Card style={styles.row}>
-              {renderConnection(item)}
-            </Card>
+    <View style={styles.bgWrap}>
+      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+        <View style={styles.container}>
+          {pendingIncoming.length > 0 && (
+            <>
+              <Text style={styles.sectionTitle}>Pending requests</Text>
+              {pendingIncoming.map((c, index) => (
+                <AnimatedListItem key={c.id} index={index}>
+                  <Card style={styles.pendingCard}>
+                    <View style={styles.pendingRow}>
+                      <View style={styles.avatar}>
+                        <Text style={styles.avatarText}>
+                          {c.other.first_name.charAt(0)}{c.other.last_name.charAt(0)}
+                        </Text>
+                      </View>
+                      <View style={styles.rowText}>
+                        <Text style={styles.name}>{c.other.first_name} {c.other.last_name}</Text>
+                        <Text style={styles.meta}>@{c.other.username}</Text>
+                      </View>
+                    </View>
+                    <View style={styles.actions}>
+                      <Button title="Accept" onPress={() => respond.mutateAsync({ connectionId: c.id, status: 'accepted' })} style={styles.smallBtn} />
+                      <Button title="Decline" variant="secondary" onPress={() => respond.mutateAsync({ connectionId: c.id, status: 'declined' })} style={styles.smallBtn} />
+                    </View>
+                  </Card>
+                </AnimatedListItem>
+              ))}
+            </>
           )}
-          contentContainerStyle={styles.list}
-          ListEmptyComponent={null}
-        />
-      )}
-      </View>
-    </ImageBackground>
+
+          {pendingOutgoing.length > 0 && (
+            <>
+              <Text style={styles.sectionTitle}>Sent</Text>
+              {pendingOutgoing.map((c, index) => (
+                <AnimatedListItem key={c.id} index={index}>
+                  <Card style={styles.pendingCard}>
+                    <View style={styles.pendingRow}>
+                      <View style={styles.avatar}>
+                        <Text style={styles.avatarText}>
+                          {c.other.first_name.charAt(0)}{c.other.last_name.charAt(0)}
+                        </Text>
+                      </View>
+                      <View style={styles.rowText}>
+                        <Text style={styles.name}>{c.other.first_name} {c.other.last_name}</Text>
+                        <Text style={styles.meta}>Pending</Text>
+                      </View>
+                    </View>
+                  </Card>
+                </AnimatedListItem>
+              ))}
+            </>
+          )}
+
+          <Text style={styles.sectionTitle}>Connections</Text>
+          {accepted.length === 0 ? (
+            <EmptyState title="No connections yet" message="Tap + to add someone." actionLabel="Add someone" onAction={() => navigation.getParent()?.navigate('AddPeople')} />
+          ) : (
+            <FlatList
+              data={accepted}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item, index }) => renderConnection(item, index)}
+              contentContainerStyle={styles.list}
+              ListEmptyComponent={null}
+            />
+          )}
+        </View>
+      </ImageBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  bgWrap: { flex: 1, backgroundColor: colors.background },
   background: { flex: 1 },
+  bgImage: { opacity: 0.12 },
   container: { flex: 1 },
-  sectionTitle: { fontSize: typography.sizes.sm, fontWeight: typography.weights.semibold, color: colors.textSecondary, paddingHorizontal: 24, marginTop: 16, marginBottom: 8 },
-  list: { padding: 24, paddingTop: 0 },
-  connectionRow: { flexDirection: 'row', alignItems: 'center' },
-  connectionTap: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  removeBtn: { paddingVertical: 8, paddingHorizontal: 12 },
-  removeBtnText: { fontSize: typography.sizes.sm, color: colors.error },
-  row: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.border, marginRight: 12 },
+  sectionTitle: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.textMuted,
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  list: { paddingHorizontal: spacing.lg, paddingTop: 0, paddingBottom: spacing.xxl },
+  connectionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.sm + 4,
+    ...shadows.sm,
+  },
+  connectionTap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  pendingCard: {
+    marginBottom: spacing.sm + 4,
+    marginHorizontal: spacing.lg,
+  },
+  pendingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginRight: spacing.sm + 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.semibold,
+    color: colors.textSecondary,
+  },
   rowText: { flex: 1 },
-  name: { fontSize: typography.sizes.base, fontWeight: typography.weights.semibold, color: colors.text },
-  meta: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginTop: 2 },
-  actions: { flexDirection: 'row', gap: 8 },
-  smallBtn: { paddingVertical: 8, paddingHorizontal: 12 },
+  name: {
+    fontSize: typography.sizes.base,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
+  },
+  meta: {
+    fontSize: typography.sizes.sm,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.sm + 4,
+  },
+  smallBtn: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm + 4,
+    flex: 1,
+  },
+  removeBtn: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm + 4,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  removeBtnText: {
+    fontSize: typography.sizes.xs,
+    color: colors.textSecondary,
+    fontWeight: typography.weights.medium,
+  },
 });

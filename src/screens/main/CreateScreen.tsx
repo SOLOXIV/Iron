@@ -7,9 +7,9 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAcceptedConnections } from '../../hooks/useConnections';
 import { sendRequestCreatedNotification, sendNewPrayerRequestToConnections } from '../../lib/notifications';
 import { useCreatePrayerRequest, useMyPrayerRequestsInfinite } from '../../hooks/usePrayerRequests';
-import { Button, Input, Card, StatusPill } from '../../components';
+import { Button, Input, Card, StatusPill, SegmentedControl, Chip, AnimatedListItem, PressableScale } from '../../components';
 import { useToast } from '../../context/ToastContext';
-import { colors, typography } from '../../theme';
+import { colors, typography, spacing, radii, shadows } from '../../theme';
 import type { PrayerRequest } from '../../types/database';
 
 type Nav = NativeStackNavigationProp<MainStackParamList, 'MainTabs'>;
@@ -102,130 +102,128 @@ function CreateFormHeader({
     }
   };
 
+  const segmentIndex = forMe ? 0 : 1;
+  const handleSegmentChange = (index: number) => {
+    if (index === 0) {
+      setForMe(true);
+    } else {
+      onSelectSomeoneElse();
+    }
+  };
+
   return (
     <View style={styles.formSection}>
-      <View style={styles.toggleRow}>
-        <TouchableOpacity style={[styles.toggle, forMe && styles.toggleActive]} onPress={() => setForMe(true)}>
-          <Text style={[styles.toggleText, forMe && styles.toggleTextActive]}>Me</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.toggle, !forMe && styles.toggleActive]} onPress={onSelectSomeoneElse}>
-          <Text style={[styles.toggleText, !forMe && styles.toggleTextActive]}>Someone else</Text>
-        </TouchableOpacity>
-      </View>
+      <SegmentedControl
+        options={['Me', 'Someone else']}
+        selectedIndex={segmentIndex}
+        onChange={handleSegmentChange}
+      />
 
-      {!forMe && (
-        <View style={styles.section}>
-          <Text style={styles.label}>Request is for</Text>
-          <Text style={styles.hint}>Type a friend's name to find them.</Text>
-          {connections.length === 0 ? (
-            <Text style={styles.emptyConnections}>You have no connections yet. Add someone from the Community tab first.</Text>
-          ) : (
-            <View style={styles.personPickerWrap}>
-              <TextInput
-                style={[styles.personInput, error.owner && styles.personInputError]}
-                placeholder="Type name (e.g. John Smith)"
-                placeholderTextColor={colors.textMuted}
-                value={displayValue}
-                onChangeText={(t) => {
-                  setPersonSearchQuery(t);
-                  if (selectedUserId) setSelectedUserId(null);
-                }}
-                onFocus={handleFocus}
-                onBlur={() => setTimeout(() => setPersonInputFocused(false), 200)}
-                editable={true}
-                autoCapitalize="words"
-                autoCorrect={false}
-              />
-              {showDropdown && (
-                <View style={styles.dropdown}>
-                  {matches.length === 0 ? (
-                    <Text style={styles.dropdownEmpty}>No matches</Text>
-                  ) : (
-                    matches.map((c) => (
-                      <TouchableOpacity
-                        key={c.other.id}
-                        style={styles.dropdownItem}
-                        onPress={() => handleSelect(c.other)}
-                      >
-                        <Text style={styles.dropdownItemText}>{c.other.first_name} {c.other.last_name}</Text>
-                      </TouchableOpacity>
-                    ))
-                  )}
-                </View>
-              )}
-              {selectedPerson && (
-                <TouchableOpacity
-                  style={styles.clearSelection}
-                  onPress={() => {
-                    setSelectedUserId(null);
-                    setPersonSearchQuery('');
+      <View style={styles.formBody}>
+        {!forMe && (
+          <View style={styles.section}>
+            <Text style={styles.label}>Request is for</Text>
+            <Text style={styles.hint}>Type a friend's name to find them.</Text>
+            {connections.length === 0 ? (
+              <Text style={styles.emptyConnections}>You have no connections yet. Add someone from the Community tab first.</Text>
+            ) : (
+              <View style={styles.personPickerWrap}>
+                <TextInput
+                  style={[styles.personInput, error.owner && styles.personInputError]}
+                  placeholder="Type name (e.g. John Smith)"
+                  placeholderTextColor={colors.textMuted}
+                  value={displayValue}
+                  onChangeText={(t) => {
+                    setPersonSearchQuery(t);
+                    if (selectedUserId) setSelectedUserId(null);
                   }}
-                >
-                  <Text style={styles.clearSelectionText}>Clear selection</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-          {error.owner ? <Text style={styles.errorText}>{error.owner}</Text> : null}
-        </View>
-      )}
-
-      <Input label="Title" value={title} onChangeText={setTitle} placeholder="Short title" error={error.title} />
-      <Input label="Description (optional)" value={description} onChangeText={setDescription} placeholder="More context…" multiline />
-
-      <Text style={styles.label}>Timeframe</Text>
-      <View style={styles.presets}>
-        {PRESETS.map((p, i) => (
-          <TouchableOpacity key={i} onPress={() => setPresetIndex(i)} style={[styles.presetChip, presetIndex === i && styles.presetChipActive]}>
-            <Text style={[styles.presetChipText, presetIndex === i && styles.presetChipTextActive]}>{p.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <Text style={styles.label}>Visible to</Text>
-      {forMe ? (
-        <>
-          <View style={styles.visibilityRow}>
-            <TouchableOpacity
-              style={[styles.visibilityChip, visibilityAll && styles.visibilityChipActive]}
-              onPress={onSelectAllFriends}
-            >
-              <Text style={[styles.visibilityChipText, visibilityAll && styles.visibilityChipTextActive]}>All friends</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.visibilityChip, !visibilityAll && styles.visibilityChipActive]}
-              onPress={() => setVisibilityAll(false)}
-            >
-              <Text style={[styles.visibilityChipText, !visibilityAll && styles.visibilityChipTextActive]}>Select people</Text>
-            </TouchableOpacity>
+                  onFocus={handleFocus}
+                  onBlur={() => setTimeout(() => setPersonInputFocused(false), 200)}
+                  editable={true}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                />
+                {showDropdown && (
+                  <View style={styles.dropdown}>
+                    {matches.length === 0 ? (
+                      <Text style={styles.dropdownEmpty}>No matches</Text>
+                    ) : (
+                      matches.map((c) => (
+                        <TouchableOpacity
+                          key={c.other.id}
+                          style={styles.dropdownItem}
+                          onPress={() => handleSelect(c.other)}
+                        >
+                          <Text style={styles.dropdownItemText}>{c.other.first_name} {c.other.last_name}</Text>
+                        </TouchableOpacity>
+                      ))
+                    )}
+                  </View>
+                )}
+                {selectedPerson && (
+                  <TouchableOpacity
+                    style={styles.clearSelection}
+                    onPress={() => {
+                      setSelectedUserId(null);
+                      setPersonSearchQuery('');
+                    }}
+                  >
+                    <Text style={styles.clearSelectionText}>Clear selection</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+            {error.owner ? <Text style={styles.errorText}>{error.owner}</Text> : null}
           </View>
-          {!visibilityAll && connections.length > 0 && (
-        <View style={styles.visibleToSection}>
-          <Text style={styles.hint}>Select who can see this request and receive a notification:</Text>
-          {connections.map((c) => {
-            const isSelected = visibleToUserIds.includes(c.other.id);
-            return (
-              <TouchableOpacity
-                key={c.other.id}
-                style={[styles.visibleToItem, isSelected && styles.visibleToItemActive]}
-                onPress={() => toggleVisibleTo(c.other.id)}
-              >
-                <Text style={styles.visibleToItemText}>{c.other.first_name} {c.other.last_name}</Text>
-                <Text style={styles.visibleToItemCheck}>{isSelected ? '✓' : ''}</Text>
-              </TouchableOpacity>
-            );
-          })}
-          {error.visibleTo ? <Text style={styles.errorText}>{error.visibleTo}</Text> : null}
-        </View>
-          )}
-        </>
-      ) : (
-        <Text style={styles.hint}>
-          Only you and {selectedPerson ? `${selectedPerson.first_name} ${selectedPerson.last_name}` : 'this person'} will see this request.
-        </Text>
-      )}
+        )}
 
-      <Button title="Create" onPress={submit} loading={createPending} style={styles.submit} />
+        <Input label="Title" value={title} onChangeText={setTitle} placeholder="Short title" error={error.title} />
+        <Input label="Description (optional)" value={description} onChangeText={setDescription} placeholder="More context…" multiline />
+
+        <Text style={styles.label}>Timeframe</Text>
+        <View style={styles.chipRow}>
+          {PRESETS.map((p, i) => (
+            <Chip key={i} label={p.label} active={presetIndex === i} onPress={() => setPresetIndex(i)} />
+          ))}
+        </View>
+
+        <Text style={styles.label}>Visible to</Text>
+        {forMe ? (
+          <>
+            <View style={styles.chipRow}>
+              <Chip label="All friends" active={visibilityAll} onPress={onSelectAllFriends} />
+              <Chip label="Select people" active={!visibilityAll} onPress={() => setVisibilityAll(false)} />
+            </View>
+            {!visibilityAll && connections.length > 0 && (
+              <View style={styles.visibleToSection}>
+                <Text style={styles.hint}>Select who can see this request and receive a notification:</Text>
+                {connections.map((c) => {
+                  const isSelected = visibleToUserIds.includes(c.other.id);
+                  return (
+                    <PressableScale
+                      key={c.other.id}
+                      onPress={() => toggleVisibleTo(c.other.id)}
+                      activeScale={0.98}
+                    >
+                      <View style={[styles.visibleToItem, isSelected && styles.visibleToItemActive]}>
+                        <Text style={styles.visibleToItemText}>{c.other.first_name} {c.other.last_name}</Text>
+                        <Text style={styles.visibleToItemCheck}>{isSelected ? '✓' : ''}</Text>
+                      </View>
+                    </PressableScale>
+                  );
+                })}
+                {error.visibleTo ? <Text style={styles.errorText}>{error.visibleTo}</Text> : null}
+              </View>
+            )}
+          </>
+        ) : (
+          <Text style={styles.hint}>
+            Only you and {selectedPerson ? `${selectedPerson.first_name} ${selectedPerson.last_name}` : 'this person'} will see this request.
+          </Text>
+        )}
+
+        <Button title="Create" onPress={submit} loading={createPending} style={styles.submit} />
+      </View>
 
       <View style={styles.listSectionTitleWrap}>
         <Text style={styles.listSectionTitle}>My prayer requests</Text>
@@ -317,7 +315,6 @@ export function CreateScreen() {
         });
       }
       show('Request created', 'success');
-      // Clear all form fields so they're reset when user returns to Create
       setTitle('');
       setDescription('');
       setSelectedUserId(null);
@@ -372,17 +369,19 @@ export function CreateScreen() {
     />
   );
 
-  const renderItem = ({ item }: { item: PrayerRequest }) => (
-    <TouchableOpacity onPress={() => openRequestDetail(item.id)} activeOpacity={0.8}>
-      <Card style={styles.requestCard}>
-        <Text style={styles.requestTitle}>{item.title}</Text>
-        {item.description ? <Text style={styles.requestDesc} numberOfLines={2}>{item.description}</Text> : null}
-        <View style={styles.requestMeta}>
-          <StatusPill status={item.status} />
-          <Text style={styles.requestTime}>{formatDate(item.created_at)}</Text>
-        </View>
-      </Card>
-    </TouchableOpacity>
+  const renderItem = ({ item, index }: { item: PrayerRequest; index: number }) => (
+    <AnimatedListItem index={index}>
+      <PressableScale onPress={() => openRequestDetail(item.id)}>
+        <Card style={styles.requestCard}>
+          <Text style={styles.requestTitle}>{item.title}</Text>
+          {item.description ? <Text style={styles.requestDesc} numberOfLines={2}>{item.description}</Text> : null}
+          <View style={styles.requestMeta}>
+            <StatusPill status={item.status} />
+            <Text style={styles.requestTime}>{formatDate(item.created_at)}</Text>
+          </View>
+        </Card>
+      </PressableScale>
+    </AnimatedListItem>
   );
 
   const renderFooter = () =>
@@ -425,25 +424,28 @@ function formatDate(iso: string) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 24, paddingBottom: 48 },
-  formSection: { marginBottom: 16 },
-  toggleRow: { flexDirection: 'row', marginBottom: 24 },
-  toggle: { flex: 1, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.border, marginHorizontal: 4, borderRadius: 10 },
-  toggleActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  toggleText: { fontSize: typography.sizes.base, color: colors.text },
-  toggleTextActive: { color: colors.surface },
-  section: { marginBottom: 16 },
-  label: { fontSize: typography.sizes.sm, fontWeight: typography.weights.medium, color: colors.textSecondary, marginBottom: 8 },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  formSection: { marginBottom: spacing.md },
+  formBody: { marginTop: spacing.lg },
+  section: { marginBottom: spacing.md },
+  label: {
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.semibold,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
   personPickerWrap: { position: 'relative', zIndex: 10 },
   personInput: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: spacing.md - 2,
+    paddingVertical: spacing.sm + 4,
     fontSize: typography.sizes.base,
     color: colors.text,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radii.sm + 2,
   },
   personInputError: { borderColor: colors.error },
   dropdown: {
@@ -451,60 +453,57 @@ const styles = StyleSheet.create({
     top: '100%',
     left: 0,
     right: 0,
-    marginTop: 4,
-    backgroundColor: colors.surface,
-    borderRadius: 10,
+    marginTop: spacing.xs,
+    backgroundColor: '#FFFFFF',
+    borderRadius: radii.sm + 2,
     borderWidth: 1,
     borderColor: colors.border,
     maxHeight: 220,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 4,
+    ...shadows.md,
   },
-  dropdownItem: { paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
+  dropdownItem: {
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.md - 2,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
   dropdownItemText: { fontSize: typography.sizes.base, color: colors.text },
-  dropdownEmpty: { paddingVertical: 12, paddingHorizontal: 14, fontSize: typography.sizes.sm, color: colors.textMuted },
-  clearSelection: { marginTop: 8, alignSelf: 'flex-start' },
-  clearSelectionText: { fontSize: typography.sizes.sm, color: colors.primary },
-  hint: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginBottom: 12 },
-  emptyConnections: { fontSize: typography.sizes.sm, color: colors.textMuted, fontStyle: 'italic', marginBottom: 8 },
-  errorText: { fontSize: typography.sizes.xs, color: colors.error, marginTop: 4 },
-  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
-  presetChip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
-  presetChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  presetChipText: { fontSize: typography.sizes.sm, color: colors.text },
-  presetChipTextActive: { color: colors.surface },
-  visibilityRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
-  visibilityChip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
-  visibilityChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  visibilityChipText: { fontSize: typography.sizes.sm, color: colors.text },
-  visibilityChipTextActive: { color: colors.surface },
-  visibleToSection: { marginBottom: 16 },
+  dropdownEmpty: {
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.md - 2,
+    fontSize: typography.sizes.sm,
+    color: colors.textMuted,
+  },
+  clearSelection: { marginTop: spacing.sm, alignSelf: 'flex-start' },
+  clearSelectionText: { fontSize: typography.sizes.sm, color: colors.primary, fontWeight: typography.weights.medium },
+  hint: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginBottom: spacing.sm + 4 },
+  emptyConnections: { fontSize: typography.sizes.sm, color: colors.textMuted, fontStyle: 'italic', marginBottom: spacing.sm },
+  errorText: { fontSize: typography.sizes.xs, color: colors.error, marginTop: spacing.xs },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
+  visibleToSection: { marginBottom: spacing.md },
   visibleToItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    backgroundColor: colors.surface,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md - 2,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
-    marginBottom: 8,
+    borderRadius: radii.sm + 2,
+    marginBottom: spacing.sm,
   },
   visibleToItemActive: { borderColor: colors.primary, backgroundColor: colors.surfaceSubtle },
   visibleToItemText: { fontSize: typography.sizes.base, color: colors.text },
   visibleToItemCheck: { fontSize: typography.sizes.base, color: colors.primary, fontWeight: typography.weights.semibold },
-  submit: { marginTop: 8 },
-  listSectionTitleWrap: { alignItems: 'center', marginTop: 24, marginBottom: 12 },
-  listSectionTitle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.semibold, color: colors.text },
-  requestCard: { marginBottom: 12 },
+  submit: { marginTop: spacing.sm, minHeight: 56 },
+  listSectionTitleWrap: { alignItems: 'center', marginTop: spacing.lg, marginBottom: spacing.sm + 4 },
+  listSectionTitle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.bold, color: colors.text, letterSpacing: -0.2 },
+  requestCard: { marginBottom: spacing.sm + 4 },
   requestTitle: { fontSize: typography.sizes.base, fontWeight: typography.weights.semibold, color: colors.text },
-  requestDesc: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginTop: 4 },
-  requestMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  requestDesc: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginTop: spacing.xs },
+  requestMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm },
   requestTime: { fontSize: typography.sizes.xs, color: colors.textMuted },
-  loader: { paddingVertical: 16 },
-  emptyText: { fontSize: typography.sizes.sm, color: colors.textMuted, textAlign: 'center', paddingVertical: 24 },
+  loader: { paddingVertical: spacing.md },
+  emptyText: { fontSize: typography.sizes.sm, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.lg },
 });

@@ -8,3 +8,10 @@ export { LoadingSkeleton, CardSkeleton } from './LoadingSkeleton';
 export { AppErrorBoundary } from './AppErrorBoundary';
 export { ConfigGuard } from './ConfigGuard';
 export { DebugPanel } from './DebugPanel';
+
+// New UI primitives
+export { PressableScale } from './ui/PressableScale';
+export { SegmentedControl } from './ui/SegmentedControl';
+export { Chip } from './ui/Chip';
+export { AnimatedListItem } from './ui/AnimatedListItem';
+export { Screen } from './layout/Screen';

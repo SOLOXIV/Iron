@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Animated, ScrollView, Easing, Pressable, Keyboard } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../navigation/types';
@@ -9,7 +9,7 @@ import { supabase } from '../lib/supabase';
 import { notifyRecipientPrayed, uploadVoicePrayerFile } from '../lib/api';
 import { Button } from '../components';
 import { useToast } from '../context/ToastContext';
-import { colors, typography } from '../theme';
+import { colors, typography, spacing, radii, shadows } from '../theme';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'VoicePrayer'>;
 
@@ -159,43 +159,43 @@ export function VoicePrayerScreen() {
       contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.title}>{person.first_name} {person.last_name}</Text>
-      <Text style={styles.subtitle}>{request.title}</Text>
+      <View style={styles.header}>
+        <Text style={styles.personName}>{person.first_name} {person.last_name}</Text>
+        <Text style={styles.requestTitle}>{request.title}</Text>
+      </View>
 
       {!recordingUri ? (
         <View style={styles.recordSection}>
           {!recording ? (
-            <Button
-              title="Record"
-              onPress={startRecording}
-              loading={startingRecord}
-              variant="secondary"
-              style={styles.recordBtn}
-            />
+            <IdleMicButton onPress={startRecording} loading={startingRecord} />
           ) : (
             <View style={styles.recordingActive}>
+              <PulsingRing />
               <Text style={styles.recordingDuration}>{formatDuration(recordingDurationSec)}</Text>
               <Text style={styles.recordingLabel}>Recording…</Text>
               <RecordingVisualizer />
-              <Button title="Stop" onPress={stopRecording} style={styles.stopRecordingBtn} />
+              <Button title="Stop Recording" onPress={stopRecording} style={styles.stopRecordingBtn} />
             </View>
           )}
         </View>
       ) : (
         <View style={styles.previewSection}>
-          <Text style={styles.previewLabel}>Recording ready — send or re-record</Text>
+          <View style={styles.readyBadge}>
+            <Text style={styles.readyBadgeText}>Recording ready</Text>
+          </View>
+          <Text style={styles.previewHint}>Send it or try again</Text>
           <Button
-            title={playing ? 'Pause' : 'Play'}
+            title={playing ? 'Pause' : 'Play Preview'}
             onPress={playPreview}
             variant={playing ? 'secondary' : 'primary'}
             style={styles.playButton}
           />
           {playing && (
-            <TouchableOpacity onPress={stopPreview} style={styles.stopPreviewLink}>
+            <Pressable onPress={stopPreview} style={styles.stopPreviewLink}>
               <Text style={styles.stopPreviewText}>Stop playback</Text>
-            </TouchableOpacity>
+            </Pressable>
           )}
-          <View style={styles.row}>
+          <View style={styles.actionRow}>
             <Button title="Re-record" variant="secondary" onPress={rerecord} style={styles.actionBtn} />
             <Button title="Send" onPress={send} loading={sending} style={styles.actionBtn} />
           </View>
@@ -205,14 +205,77 @@ export function VoicePrayerScreen() {
   );
 }
 
+function IdleMicButton({ onPress, loading }: { onPress: () => void; loading: boolean }) {
+  const glowAnim = useRef(new Animated.Value(0.4)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glowAnim, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(glowAnim, { toValue: 0.4, duration: 1800, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [glowAnim]);
+
+  return (
+    <Pressable onPress={() => { Keyboard.dismiss(); requestAnimationFrame(onPress); }} disabled={loading} style={styles.micBtnWrap}>
+      <Animated.View style={[styles.micGlow, { opacity: glowAnim }]} />
+      <View style={styles.micCircle}>
+        <Text style={styles.micIcon}>{loading ? '…' : '🎙'}</Text>
+      </View>
+      <Text style={styles.micLabel}>{loading ? 'Starting…' : 'Tap to record'}</Text>
+    </Pressable>
+  );
+}
+
+function PulsingRing() {
+  const scale = useRef(new Animated.Value(1)).current;
+  const opacity = useRef(new Animated.Value(0.6)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.parallel([
+        Animated.sequence([
+          Animated.timing(scale, { toValue: 1.35, duration: 900, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+          Animated.timing(scale, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(opacity, { toValue: 0.15, duration: 900, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+          Animated.timing(opacity, { toValue: 0.6, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        ]),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [scale, opacity]);
+
+  return (
+    <View style={styles.pulseContainer}>
+      <Animated.View style={[styles.pulseRing, { transform: [{ scale }], opacity }]} />
+      <Animated.View
+        style={[
+          styles.pulseRingOuter,
+          {
+            transform: [{ scale: Animated.add(scale, 0.2) }],
+            opacity: Animated.multiply(opacity, 0.4),
+          },
+        ]}
+      />
+      <View style={styles.pulseCore} />
+    </View>
+  );
+}
+
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-const BAR_COUNT = 12;
-const BAR_MAX_HEIGHT = 32;
+const BAR_COUNT = 16;
+const BAR_MAX_HEIGHT = 36;
 
 function RecordingVisualizer() {
   const anims = useRef(
@@ -220,7 +283,7 @@ function RecordingVisualizer() {
   ).current;
 
   useEffect(() => {
-    const loops = anims.map((anim, i) =>
+    const loops = anims.map((anim) =>
       Animated.loop(
         Animated.sequence([
           Animated.timing(anim, {
@@ -265,52 +328,137 @@ function RecordingVisualizer() {
   );
 }
 
+const PULSE_SIZE = 120;
+
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
-  container: { flexGrow: 1, padding: 24, paddingBottom: 48 },
-  title: { fontSize: typography.sizes.xl, fontWeight: typography.weights.semibold, color: colors.text },
-  subtitle: { fontSize: typography.sizes.base, color: colors.textSecondary, marginTop: 4, marginBottom: 32 },
-  recordSection: { alignItems: 'center' },
-  recordingActive: {
-    alignItems: 'center',
-    width: '100%',
-  },
-  recordingDuration: {
-    fontSize: 28,
-    fontWeight: typography.weights.semibold,
+  container: { flexGrow: 1, padding: spacing.lg, paddingBottom: spacing.xxl },
+
+  header: { alignItems: 'center', marginBottom: spacing.xl },
+  personName: {
+    fontSize: typography.sizes.xxl,
+    fontWeight: typography.weights.bold,
     color: colors.text,
-    marginBottom: 8,
+    letterSpacing: -0.3,
+  },
+  requestTitle: {
+    fontSize: typography.sizes.base,
+    color: colors.textSecondary,
+    marginTop: spacing.xs,
+  },
+
+  recordSection: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+
+  micBtnWrap: { alignItems: 'center' },
+  micGlow: {
+    position: 'absolute',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: colors.primary,
+    top: -6,
+  },
+  micCircle: {
+    width: 128,
+    height: 128,
+    borderRadius: 64,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.lg,
+  },
+  micIcon: { fontSize: 40 },
+  micLabel: {
+    marginTop: spacing.md,
+    fontSize: typography.sizes.base,
+    color: colors.textSecondary,
+    fontWeight: typography.weights.medium,
+  },
+
+  recordingActive: { alignItems: 'center', width: '100%' },
+  recordingDuration: {
+    fontSize: 36,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+    marginTop: spacing.sm,
     fontVariant: ['tabular-nums'],
   },
   recordingLabel: {
     fontSize: typography.sizes.base,
     color: colors.textSecondary,
-    marginBottom: 16,
+    marginBottom: spacing.md,
   },
   stopRecordingBtn: {
-    marginTop: 24,
+    marginTop: spacing.lg,
     width: '100%',
     maxWidth: 280,
   },
+
+  pulseContainer: {
+    width: PULSE_SIZE,
+    height: PULSE_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pulseRing: {
+    position: 'absolute',
+    width: PULSE_SIZE,
+    height: PULSE_SIZE,
+    borderRadius: PULSE_SIZE / 2,
+    borderWidth: 3,
+    borderColor: colors.primary,
+  },
+  pulseRingOuter: {
+    position: 'absolute',
+    width: PULSE_SIZE + 20,
+    height: PULSE_SIZE + 20,
+    borderRadius: (PULSE_SIZE + 20) / 2,
+    borderWidth: 2,
+    borderColor: colors.primary,
+  },
+  pulseCore: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.error,
+  },
+
   visualizer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
     height: BAR_MAX_HEIGHT,
-    gap: 4,
+    gap: 3,
+    marginTop: spacing.sm,
   },
   visualizerBar: {
-    width: 6,
+    width: 4,
     height: BAR_MAX_HEIGHT,
     backgroundColor: colors.primary,
-    borderRadius: 3,
+    borderRadius: 2,
   },
-  recordBtn: { alignSelf: 'center', minWidth: 200 },
-  previewSection: { marginTop: 8 },
-  previewLabel: { fontSize: typography.sizes.base, color: colors.textSecondary, marginBottom: 16 },
-  playButton: { marginBottom: 12, alignSelf: 'stretch' },
-  stopPreviewLink: { marginBottom: 20 },
+
+  previewSection: { alignItems: 'center', marginTop: spacing.sm },
+  readyBadge: {
+    backgroundColor: colors.successBg,
+    paddingVertical: spacing.xs + 2,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.full,
+    marginBottom: spacing.sm,
+  },
+  readyBadgeText: {
+    fontSize: typography.sizes.sm,
+    color: colors.success,
+    fontWeight: typography.weights.semibold,
+  },
+  previewHint: {
+    fontSize: typography.sizes.sm,
+    color: colors.textSecondary,
+    marginBottom: spacing.lg,
+  },
+  playButton: { marginBottom: spacing.sm + 4, alignSelf: 'stretch' },
+  stopPreviewLink: { marginBottom: spacing.lg },
   stopPreviewText: { fontSize: typography.sizes.sm, color: colors.textMuted },
-  row: { flexDirection: 'row', gap: 12 },
+  actionRow: { flexDirection: 'row', gap: spacing.sm + 4, width: '100%' },
   actionBtn: { flex: 1 },
 });

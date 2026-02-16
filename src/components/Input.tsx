@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   TextInput,
@@ -7,7 +7,7 @@ import {
   TextInputProps,
   ViewStyle,
 } from 'react-native';
-import { colors, typography } from '../theme';
+import { colors, typography, radii, spacing } from '../theme';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -20,18 +20,41 @@ export function Input({
   error,
   containerStyle,
   style,
+  onFocus,
+  onBlur,
   ...props
 }: InputProps) {
+  const [focused, setFocused] = useState(false);
+
+  const handleFocus = useCallback(
+    (e: any) => {
+      setFocused(true);
+      onFocus?.(e);
+    },
+    [onFocus]
+  );
+
+  const handleBlur = useCallback(
+    (e: any) => {
+      setFocused(false);
+      onBlur?.(e);
+    },
+    [onBlur]
+  );
+
   return (
     <View style={[styles.container, containerStyle]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TextInput
         style={[
           styles.input,
+          focused && styles.inputFocused,
           error && styles.inputError,
           style,
         ]}
         placeholderTextColor={colors.textMuted}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
         {...props}
       />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -41,23 +64,26 @@ export function Input({
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: spacing.md,
   },
   label: {
     fontSize: typography.sizes.sm,
     fontWeight: typography.weights.medium,
     color: colors.textSecondary,
-    marginBottom: 6,
+    marginBottom: spacing.xs + 2,
   },
   input: {
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    borderRadius: radii.sm + 2,
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.md - 2,
     fontSize: typography.sizes.base,
     color: colors.text,
+  },
+  inputFocused: {
+    borderColor: colors.borderFocus,
   },
   inputError: {
     borderColor: colors.error,
@@ -65,6 +91,6 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: typography.sizes.xs,
     color: colors.error,
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
 });

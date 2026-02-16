@@ -1,13 +1,20 @@
 import React, { useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Pressable, Keyboard } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 import { supabase } from '../../lib/supabase';
-import { Card, EmptyState, Button } from '../../components';
+import { Card, EmptyState, Button, AnimatedListItem, PressableScale } from '../../components';
 import { useRespondToConnectionRequest } from '../../hooks/useConnections';
 import { useInboxQuery, useInboxUnread, type InboxItem } from '../../hooks/useInbox';
-import { colors, typography } from '../../theme';
+import { colors, typography, spacing, radii, shadows } from '../../theme';
+
+const TYPE_ICONS: Record<string, string> = {
+  prayed: '🙏',
+  voice: '🎙',
+  comment: '💬',
+  connection_request: '🤝',
+};
 
 export function InboxScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList, 'Inbox'>>();
@@ -27,7 +34,10 @@ export function InboxScreen() {
   if (isLoading) {
     return (
       <View style={styles.container}>
-        <Text style={styles.muted}>Loading…</Text>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={styles.loadingText}>Loading…</Text>
+        </View>
       </View>
     );
   }
@@ -43,49 +53,75 @@ export function InboxScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.clearRow}>
-        <TouchableOpacity onPress={markAsRead} style={styles.clearBtn}>
+        <PressableScale onPress={markAsRead} activeScale={0.96}>
           <Text style={styles.clearBtnText}>Mark all as read</Text>
-        </TouchableOpacity>
+        </PressableScale>
       </View>
       <FlatList
         data={items}
         keyExtractor={(item) => `${item.type}-${item.id}`}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) => {
-        if (item.type === 'prayed') {
+        renderItem={({ item, index }) => {
+          if (item.type === 'prayed') {
+            return (
+              <AnimatedListItem index={index}>
+                <Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
+                  <View style={styles.itemRow}>
+                    <View style={styles.typeIcon}><Text style={styles.typeIconText}>{TYPE_ICONS.prayed}</Text></View>
+                    <View style={styles.itemContent}>
+                      <Text style={styles.bodyText}>
+                        <Text style={styles.nameText}>{item.name}</Text> prayed for you about '{item.request_title}'.
+                      </Text>
+                      <Text style={styles.time}>{formatTime(item.created_at)}</Text>
+                    </View>
+                  </View>
+                </Card>
+              </AnimatedListItem>
+            );
+          }
+          if (item.type === 'voice') {
+            return (
+              <AnimatedListItem index={index}>
+                <View style={isUnread(item.created_at) ? styles.cardUnreadWrapper : undefined}>
+                  <VoicePrayerInboxItem item={item} />
+                </View>
+              </AnimatedListItem>
+            );
+          }
+          if (item.type === 'comment') {
+            return (
+              <AnimatedListItem index={index}>
+                <PressableScale
+                  onPress={() => navigation.navigate('PrayerRequestDetail', { requestId: item.prayer_request_id, ownerId: item.owner_id })}
+                >
+                  <Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
+                    <View style={styles.itemRow}>
+                      <View style={styles.typeIcon}><Text style={styles.typeIconText}>{TYPE_ICONS.comment}</Text></View>
+                      <View style={styles.itemContent}>
+                        <Text style={styles.bodyText} numberOfLines={3}>
+                          <Text style={styles.nameText}>{item.name}</Text> commented on "{item.request_title}": {item.body}
+                        </Text>
+                        <Text style={styles.time}>{formatTime(item.created_at)}</Text>
+                      </View>
+                    </View>
+                  </Card>
+                </PressableScale>
+              </AnimatedListItem>
+            );
+          }
           return (
-            <Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
-              <Text style={styles.body}>{item.name} prayed for you about '{item.request_title}'.</Text>
-              <Text style={styles.time}>{formatTime(item.created_at)}</Text>
-            </Card>
-          );
-        }
-        if (item.type === 'voice') {
-          return (
-            <View style={isUnread(item.created_at) ? styles.cardUnreadWrapper : styles.voiceWrapper}>
-              <VoicePrayerInboxItem item={item} />
-            </View>
-          );
-        }
-        if (item.type === 'comment') {
-          return (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => navigation.navigate('PrayerRequestDetail', { requestId: item.prayer_request_id, ownerId: item.owner_id })}
-            >
-<Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
-              <Text style={styles.body} numberOfLines={3}>{item.name} commented on "{item.request_title}": {item.body}</Text>
-                <Text style={styles.time}>{formatTime(item.created_at)}</Text>
+            <AnimatedListItem index={index}>
+              <Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
+                <View style={styles.itemRow}>
+                  <View style={styles.typeIcon}><Text style={styles.typeIconText}>{TYPE_ICONS.connection_request}</Text></View>
+                  <View style={styles.itemContent}>
+                    <ConnectionRequestInboxItem item={item} respondToRequest={respondToRequest} />
+                  </View>
+                </View>
               </Card>
-            </TouchableOpacity>
+            </AnimatedListItem>
           );
-        }
-        return (
-          <Card style={[styles.card, isUnread(item.created_at) && styles.cardUnread]}>
-            <ConnectionRequestInboxItem item={item} respondToRequest={respondToRequest} />
-          </Card>
-        );
-      }}
+        }}
       />
     </View>
   );
@@ -127,7 +163,9 @@ function ConnectionRequestInboxItem({
   };
   return (
     <>
-      <Text style={styles.body}>{item.name} wants to connect with you.</Text>
+      <Text style={styles.bodyText}>
+        <Text style={styles.nameText}>{item.name}</Text> wants to connect with you.
+      </Text>
       <Text style={styles.time}>{formatTime(item.created_at)}</Text>
       <View style={styles.connectionActions}>
         <Button title="Accept" onPress={handleAccept} loading={responding} style={styles.connectionBtn} />
@@ -203,19 +241,25 @@ function VoicePrayerInboxItem({ item }: { item: Extract<InboxItem, { type: 'voic
   React.useEffect(() => () => { sound?.unloadAsync(); }, [sound]);
 
   const label = item.role === 'sent'
-    ? `You sent to ${item.other_name} · ${item.request_title}`
-    : `${item.other_name} sent you · ${item.request_title}`;
+    ? `You sent to ${item.other_name}`
+    : `${item.other_name} sent you`;
   const progress = durationMs > 0 ? Math.min(1, positionMs / durationMs) : 0;
 
   return (
     <Card style={styles.voiceCard}>
-      <Text style={styles.voiceLabel} numberOfLines={2}>{label}</Text>
-      <Text style={styles.time}>{formatTime(item.created_at)}</Text>
+      <View style={styles.itemRow}>
+        <View style={styles.typeIcon}><Text style={styles.typeIconText}>{TYPE_ICONS.voice}</Text></View>
+        <View style={styles.itemContent}>
+          <Text style={styles.bodyText}>
+            <Text style={styles.nameText}>{label}</Text> · {item.request_title}
+          </Text>
+          <Text style={styles.time}>{formatTime(item.created_at)}</Text>
+        </View>
+      </View>
       <View style={styles.playerRow}>
-        <TouchableOpacity
+        <Pressable
           onPress={loading ? undefined : toggle}
           style={[styles.playPauseCircle, playing && styles.playPauseCircleActive]}
-          activeOpacity={0.7}
           disabled={loading}
         >
           {loading ? (
@@ -223,7 +267,7 @@ function VoicePrayerInboxItem({ item }: { item: Extract<InboxItem, { type: 'voic
           ) : (
             <Text style={[styles.playPauseIcon, playing && styles.playPauseIconActive]}>{playing ? '❚❚' : '▶'}</Text>
           )}
-        </TouchableOpacity>
+        </Pressable>
         <View style={styles.playerTrack}>
           <View style={styles.playerTrackBg} />
           <View style={[styles.playerProgress, { width: `${progress * 100}%` }]} />
@@ -233,9 +277,9 @@ function VoicePrayerInboxItem({ item }: { item: Extract<InboxItem, { type: 'voic
         </Text>
       </View>
       {playing && (
-        <TouchableOpacity onPress={stop} style={styles.stopLink}>
+        <Pressable onPress={stop} style={styles.stopLink}>
           <Text style={styles.stopLinkText}>Stop</Text>
-        </TouchableOpacity>
+        </Pressable>
       )}
     </Card>
   );
@@ -243,23 +287,69 @@ function VoicePrayerInboxItem({ item }: { item: Extract<InboxItem, { type: 'voic
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  clearRow: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 4, flexDirection: 'row', justifyContent: 'flex-end' },
-  clearBtn: { paddingVertical: 6, paddingHorizontal: 12 },
-  clearBtnText: { fontSize: typography.sizes.sm, color: colors.primary },
-  list: { padding: 24 },
-  card: { marginBottom: 12 },
-  cardUnread: { backgroundColor: 'rgba(87, 83, 78, 0.08)' },
-  cardUnreadWrapper: { backgroundColor: 'rgba(87, 83, 78, 0.08)', borderRadius: 12, marginBottom: 12 },
-  voiceWrapper: { marginBottom: 12 },
-  body: { fontSize: typography.sizes.base, color: colors.text },
-  time: { fontSize: typography.sizes.xs, color: colors.textMuted, marginTop: 4 },
-  voiceCard: { marginBottom: 12 },
-  voiceLabel: { fontSize: typography.sizes.base, color: colors.text, lineHeight: 22 },
+  loadingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  loadingText: {
+    fontSize: typography.sizes.sm,
+    color: colors.textMuted,
+  },
+  clearRow: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm + 4,
+    paddingBottom: spacing.xs,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  clearBtnText: {
+    fontSize: typography.sizes.sm,
+    color: colors.primary,
+    fontWeight: typography.weights.medium,
+  },
+  list: { padding: spacing.lg, paddingTop: spacing.xs },
+  card: { marginBottom: spacing.sm + 4 },
+  cardUnread: { backgroundColor: 'rgba(87, 83, 78, 0.06)', borderColor: colors.borderFocus },
+  cardUnreadWrapper: { borderRadius: radii.md, marginBottom: spacing.sm + 4 },
+
+  itemRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  typeIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surfaceSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.sm + 4,
+    marginTop: 2,
+  },
+  typeIconText: { fontSize: 16 },
+  itemContent: { flex: 1 },
+
+  nameText: {
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
+  },
+  bodyText: {
+    fontSize: typography.sizes.base,
+    color: colors.text,
+    lineHeight: 22,
+  },
+  time: {
+    fontSize: typography.sizes.xs,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+    letterSpacing: 0.2,
+  },
+
+  voiceCard: { marginBottom: spacing.sm + 4 },
   playerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 12,
-    gap: 12,
+    marginTop: spacing.sm + 4,
+    gap: spacing.sm + 4,
   },
   playPauseCircle: {
     width: 44,
@@ -307,10 +397,10 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     minWidth: 52,
     textAlign: 'right',
+    fontVariant: ['tabular-nums'],
   },
-  stopLink: { marginTop: 6, alignSelf: 'flex-start' },
+  stopLink: { marginTop: spacing.xs + 2, alignSelf: 'flex-start', marginLeft: spacing.xxl },
   stopLinkText: { fontSize: typography.sizes.sm, color: colors.textMuted },
-  connectionActions: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  connectionActions: { flexDirection: 'row', gap: spacing.sm + 4, marginTop: spacing.sm + 4 },
   connectionBtn: { flex: 1 },
-  muted: { padding: 24, fontSize: typography.sizes.sm, color: colors.textMuted },
 });

@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useRef, useCallback } from 'react';
 import {
-  TouchableOpacity,
+  Pressable,
   Text,
   StyleSheet,
   ActivityIndicator,
   ViewStyle,
   TextStyle,
+  Animated,
+  Keyboard,
 } from 'react-native';
-import { colors, typography } from '../theme';
+import { colors, typography, radii, shadows } from '../theme';
 
 type Variant = 'primary' | 'secondary' | 'text';
 
@@ -31,40 +33,69 @@ export function Button({
   textStyle,
 }: ButtonProps) {
   const isDisabled = disabled || loading;
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = useCallback(() => {
+    Animated.spring(scale, {
+      toValue: 0.97,
+      useNativeDriver: true,
+      speed: 50,
+      bounciness: 4,
+    }).start();
+  }, [scale]);
+
+  const handlePressOut = useCallback(() => {
+    Animated.spring(scale, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 6,
+    }).start();
+  }, [scale]);
+
+  const handlePress = useCallback(() => {
+    Keyboard.dismiss();
+    requestAnimationFrame(() => onPress());
+  }, [onPress]);
 
   return (
-    <TouchableOpacity
-      style={[
-        styles.base,
-        variant === 'primary' && styles.primary,
-        variant === 'secondary' && styles.secondary,
-        variant === 'text' && styles.text,
-        isDisabled && styles.disabled,
-        style,
-      ]}
-      onPress={onPress}
+    <Pressable
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      onPress={handlePress}
       disabled={isDisabled}
-      activeOpacity={0.8}
     >
-      {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={variant === 'primary' ? colors.surface : colors.primary}
-        />
-      ) : (
-        <Text
-          style={[
-            styles.textBase,
-            variant === 'primary' && styles.textPrimary,
-            variant === 'secondary' && styles.textSecondary,
-            variant === 'text' && styles.textText,
-            textStyle,
-          ]}
-        >
-          {title}
-        </Text>
-      )}
-    </TouchableOpacity>
+      <Animated.View
+        style={[
+          styles.base,
+          variant === 'primary' && styles.primary,
+          variant === 'secondary' && styles.secondary,
+          variant === 'text' && styles.textVariant,
+          isDisabled && styles.disabled,
+          { transform: [{ scale }] },
+          style,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator
+            size="small"
+            color={variant === 'primary' ? '#FFFFFF' : colors.primary}
+          />
+        ) : (
+          <Text
+            style={[
+              styles.textBase,
+              variant === 'primary' && styles.textPrimary,
+              variant === 'secondary' && styles.textSecondary,
+              variant === 'text' && styles.textText,
+              textStyle,
+            ]}
+          >
+            {title}
+          </Text>
+        )}
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -72,10 +103,11 @@ const styles = StyleSheet.create({
   base: {
     paddingVertical: 14,
     paddingHorizontal: 24,
-    borderRadius: 12,
+    borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
+    ...shadows.sm,
   },
   primary: {
     backgroundColor: colors.primary,
@@ -84,9 +116,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderWidth: 1.5,
     borderColor: colors.secondaryBorder,
+    shadowOpacity: 0,
+    elevation: 0,
   },
-  text: {
+  textVariant: {
     backgroundColor: 'transparent',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   disabled: {
     opacity: 0.5,
@@ -96,7 +132,7 @@ const styles = StyleSheet.create({
     fontWeight: typography.weights.semibold,
   },
   textPrimary: {
-    color: colors.surface,
+    color: '#FFFFFF',
   },
   textSecondary: {
     color: colors.primary,

@@ -12,9 +12,9 @@ import { useHomeFeedInfinite, type FeedPrayerRequest } from '../../hooks/usePray
 import { supabase } from '../../lib/supabase';
 import { log as diag } from '../../lib/diagnostics';
 import { useCreatePrayerEvent } from '../../hooks/usePrayerEvents';
-import { EmptyState, CardSkeleton, Button, StatusPill, DebugPanel } from '../../components';
+import { EmptyState, CardSkeleton, Button, StatusPill, DebugPanel, AnimatedListItem, PressableScale } from '../../components';
 import { useToast } from '../../context/ToastContext';
-import { colors, typography } from '../../theme';
+import { colors, typography, spacing, radii, shadows } from '../../theme';
 
 type Nav = NativeStackNavigationProp<MainStackParamList, 'MainTabs'>;
 
@@ -58,7 +58,6 @@ export function HomeScreen() {
   const debugTapCount = useRef(0);
   const reachabilityChecked = useRef(false);
 
-  // One-time reachability check: can we reach Supabase at all? (helps debug timeouts)
   useEffect(() => {
     if (!userId || reachabilityChecked.current) return;
     reachabilityChecked.current = true;
@@ -119,132 +118,144 @@ export function HomeScreen() {
 
   if (loading) {
     return (
-      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-        <DebugPanel
-          visible={showDebug}
-          onClose={() => setShowDebug(false)}
-          extra={{
-            userId,
-            loadingConn,
-            loadingFeed,
-            errorConn,
-            errorFeed,
-            connectionsCount: connections?.length ?? 0,
-            feedItemCount: feedItems.length,
-          }}
-        />
-        <Pressable onPress={handleDebugTap} style={styles.container}>
-          <Text style={styles.subheader}>People are counting on your prayers today.</Text>
-          <View style={styles.list}>
-            <CardSkeleton />
-            <CardSkeleton />
-            <CardSkeleton />
-          </View>
-        </Pressable>
-      </ImageBackground>
+      <View style={styles.bgWrap}>
+        <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          <DebugPanel
+            visible={showDebug}
+            onClose={() => setShowDebug(false)}
+            extra={{
+              userId,
+              loadingConn,
+              loadingFeed,
+              errorConn,
+              errorFeed,
+              connectionsCount: connections?.length ?? 0,
+              feedItemCount: feedItems.length,
+            }}
+          />
+          <Pressable onPress={handleDebugTap} style={styles.container}>
+            <Text style={styles.subheader}>People are counting on your prayers today.</Text>
+            <View style={styles.list}>
+              <CardSkeleton />
+              <CardSkeleton />
+              <CardSkeleton />
+            </View>
+          </Pressable>
+        </ImageBackground>
+      </View>
     );
   }
 
   if (error) {
     return (
-      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-        <DebugPanel
-          visible={showDebug}
-          onClose={() => setShowDebug(false)}
-          extra={{
-            userId,
-            loadingConn,
-            loadingFeed,
-            errorConn,
-            errorFeed,
-            connectionsCount: connections?.length ?? 0,
-            feedItemCount: feedItems.length,
-          }}
-        />
-        <View style={[styles.container, styles.containerTopPadding]}>
-          <EmptyState
-            title="Couldn't load"
-            message={
-              (connectionsError?.message ?? '').toLowerCase().includes('timeout')
-                ? 'Requests are timing out. Check your internet (try Wi‑Fi and cellular). Open Debug for details, then tap Retry.'
-                : 'Check your connection and try again. Tap Debug below for details.'
-            }
-            actionLabel="Retry"
-            onAction={handleRetry}
+      <View style={styles.bgWrap}>
+        <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          <DebugPanel
+            visible={showDebug}
+            onClose={() => setShowDebug(false)}
+            extra={{
+              userId,
+              loadingConn,
+              loadingFeed,
+              errorConn,
+              errorFeed,
+              connectionsCount: connections?.length ?? 0,
+              feedItemCount: feedItems.length,
+            }}
           />
-          <Pressable onPress={handleDebugTap} style={styles.debugTrigger}>
-            <Text style={styles.debugHint}>Debug (tap 5x)</Text>
-          </Pressable>
-        </View>
-      </ImageBackground>
+          <View style={[styles.container, styles.containerTopPadding]}>
+            <EmptyState
+              title="Couldn't load"
+              message={
+                (connectionsError?.message ?? '').toLowerCase().includes('timeout')
+                  ? 'Requests are timing out. Check your internet (try Wi‑Fi and cellular). Open Debug for details, then tap Retry.'
+                  : 'Check your connection and try again. Tap Debug below for details.'
+              }
+              actionLabel="Retry"
+              onAction={handleRetry}
+            />
+            <Pressable onPress={handleDebugTap} style={styles.debugTrigger}>
+              <Text style={styles.debugHint}>Debug (tap 5x)</Text>
+            </Pressable>
+          </View>
+        </ImageBackground>
+      </View>
     );
   }
 
   if (!connections?.length) {
     return (
-      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-        <View style={[styles.container, styles.containerTopPadding]}>
-          <EmptyState
-            title="No connections yet"
-            message="Add someone to pray for and to pray for you."
-            actionLabel="Add someone"
-            onAction={openAddSomeone}
-          />
-        </View>
-      </ImageBackground>
+      <View style={styles.bgWrap}>
+        <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          <View style={[styles.container, styles.containerTopPadding]}>
+            <EmptyState
+              title="No connections yet"
+              message="Add someone to pray for and to pray for you."
+              actionLabel="Add someone"
+              onAction={openAddSomeone}
+            />
+          </View>
+        </ImageBackground>
+      </View>
     );
   }
 
   if (feedItems.length === 0) {
     return (
-      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-        <View style={styles.container}>
-          <Text style={styles.subheader}>0 people are counting on your prayers today.</Text>
-          <EmptyState
-            title="No active requests"
-            message="Ask for prayer or create a request for someone you're connected with."
-            actionLabel="Create request"
-            onAction={openCreateRequest}
-          />
-        </View>
-      </ImageBackground>
+      <View style={styles.bgWrap}>
+        <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          <View style={styles.container}>
+            <Text style={styles.subheader}>0 people are counting on your prayers today.</Text>
+            <EmptyState
+              title="No active requests"
+              message="Ask for prayer or create a request for someone you're connected with."
+              actionLabel="Create request"
+              onAction={openCreateRequest}
+            />
+          </View>
+        </ImageBackground>
+      </View>
     );
   }
 
   return (
-    <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover">
-      <View style={styles.container}>
-        <Text style={styles.subheader}>
-          {count} {count === 1 ? 'person is' : 'people are'} counting on your prayers today.
-        </Text>
-        <FlatList
-          data={feedItems}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
-            <PrayerCard item={item} userId={userId!} navigation={navigation} />
-          )}
-          onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-          }}
-          onEndReachedThreshold={0.5}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-            />
-          }
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <View style={styles.footerLoader}>
-                <ActivityIndicator size="small" color={colors.primary} />
-              </View>
-            ) : null
-          }
-        />
-      </View>
-    </ImageBackground>
+    <View style={styles.bgWrap}>
+      <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+        <View style={styles.container}>
+          <Text style={styles.subheader}>
+            {count} {count === 1 ? 'person is' : 'people are'} counting on your prayers today.
+          </Text>
+          <FlatList
+            data={feedItems}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.list}
+            renderItem={({ item, index }) => (
+              <AnimatedListItem index={index}>
+                <PrayerCard item={item} userId={userId!} navigation={navigation} />
+              </AnimatedListItem>
+            )}
+            onEndReached={() => {
+              if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+            }}
+            onEndReachedThreshold={0.5}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefetching}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+              />
+            }
+            ListFooterComponent={
+              isFetchingNextPage ? (
+                <View style={styles.footerLoader}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                </View>
+              ) : null
+            }
+          />
+        </View>
+      </ImageBackground>
+    </View>
   );
 }
 
@@ -280,7 +291,7 @@ function PrayerCard({
         prayed_by_user_id: userId,
         type: 'tap',
       });
-      show('Prayer sent. They’ve been notified.', 'success');
+      show('Prayer sent. They\'ve been notified.', 'success');
     } catch {
       show('Something went wrong', 'error');
     }
@@ -313,7 +324,7 @@ function PrayerCard({
             <StatusPill status={item.status} />
           </View>
           {item.description ? (
-            <Text style={styles.prayerDescription}>{item.description}</Text>
+            <Text style={styles.prayerDescription} numberOfLines={4}>{item.description}</Text>
           ) : null}
           <Text style={styles.captionText}>
             For {item.owner_name}
@@ -326,19 +337,24 @@ function PrayerCard({
             title="Praying for You"
             onPress={handlePrayingForYou}
             loading={createPrayerEvent.isPending}
-            style={styles.prayButton}
+            style={styles.primaryAction}
           />
-          <Button
-            title="Voice prayer"
-            onPress={handleVoicePrayer}
-            style={styles.prayButton}
-          />
-          <Button
-            title="Comments"
-            variant="secondary"
-            onPress={() => (navigation.getParent() as any)?.navigate('PrayerRequestDetail', { requestId: item.id, ownerId: item.owner_id })}
-            style={styles.prayButton}
-          />
+          <View style={styles.secondaryActions}>
+            <Button
+              title="Voice"
+              onPress={handleVoicePrayer}
+              variant="secondary"
+              style={styles.secondaryBtn}
+              textStyle={styles.secondaryBtnText}
+            />
+            <Button
+              title="Comments"
+              variant="text"
+              onPress={() => (navigation.getParent() as any)?.navigate('PrayerRequestDetail', { requestId: item.id, ownerId: item.owner_id })}
+              style={styles.secondaryBtn}
+              textStyle={styles.secondaryBtnText}
+            />
+          </View>
         </View>
       </View>
     </View>
@@ -346,35 +362,39 @@ function PrayerCard({
 }
 
 const styles = StyleSheet.create({
+  bgWrap: { flex: 1, backgroundColor: colors.background },
   background: { flex: 1 },
+  bgImage: { opacity: 0.18 },
   container: { flex: 1 },
   subheader: {
-    paddingHorizontal: 24,
-    paddingTop: 28,
-    paddingBottom: 16,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl - 4,
+    paddingBottom: spacing.md,
     fontSize: typography.sizes.base,
     color: colors.textSecondary,
+    fontWeight: typography.weights.medium,
   },
   containerTopPadding: {
-    paddingTop: 24,
+    paddingTop: spacing.lg,
   },
-  list: { padding: 24, paddingTop: 8, paddingBottom: 48 },
-  footerLoader: { paddingVertical: 16, alignItems: 'center' },
+  list: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+  footerLoader: { paddingVertical: spacing.md, alignItems: 'center' },
   prayerCardBox: {
-    marginBottom: 16,
-    backgroundColor: colors.prayerCardBgGlass,
+    marginBottom: spacing.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.82)',
     borderWidth: 1,
     borderColor: colors.prayerCardBorderGlass,
-    borderRadius: 12,
-    minHeight: 300,
+    borderRadius: radii.lg,
+    minHeight: 280,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    padding: spacing.lg,
+    ...shadows.md,
   },
   prayerCardInner: {
     width: '100%',
     flex: 1,
-    minHeight: 252,
+    minHeight: 230,
     alignItems: 'center',
     justifyContent: 'space-between',
   },
@@ -389,30 +409,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: spacing.sm,
     width: '100%',
   },
   prayerTitle: {
-    fontSize: typography.sizes.lg,
-    fontWeight: typography.weights.semibold,
+    fontSize: typography.sizes.xl,
+    fontWeight: typography.weights.bold,
     color: colors.text,
     textAlign: 'center',
+    letterSpacing: -0.3,
   },
   prayerDescription: {
     fontSize: typography.sizes.base,
     color: colors.textSecondary,
-    marginTop: 8,
+    marginTop: spacing.sm,
     lineHeight: 22,
     textAlign: 'center',
   },
   captionText: {
-    fontSize: typography.sizes.sm,
+    fontSize: typography.sizes.xs,
     color: colors.textMuted,
-    marginTop: 12,
+    marginTop: spacing.sm + 4,
     textAlign: 'center',
+    letterSpacing: 0.2,
   },
-  cardActions: { flexDirection: 'row', gap: 12, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' },
-  prayButton: { flex: 1, minWidth: 120 },
-  debugTrigger: { padding: 16, alignItems: 'center' },
+  cardActions: { width: '100%', marginTop: spacing.md },
+  primaryAction: {
+    marginBottom: spacing.sm,
+    minHeight: 52,
+  },
+  secondaryActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  secondaryBtn: {
+    flex: 1,
+    minHeight: 40,
+    paddingVertical: spacing.sm,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  secondaryBtnText: {
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.medium,
+  },
+  debugTrigger: { padding: spacing.md, alignItems: 'center' },
   debugHint: { fontSize: typography.sizes.sm, color: colors.textMuted },
 });
