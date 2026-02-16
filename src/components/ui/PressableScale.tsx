@@ -12,6 +12,8 @@ interface PressableScaleProps {
   onPress?: () => void;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Style applied to the outer Pressable (useful for flex layout) */
+  pressableStyle?: StyleProp<ViewStyle>;
   children: React.ReactNode;
   /** Scale factor on press (default 0.97) */
   activeScale?: number;
@@ -22,6 +24,7 @@ export function PressableScale({
   onPress,
   disabled = false,
   style,
+  pressableStyle,
   children,
   activeScale = 0.97,
   hitSlop,
@@ -60,6 +63,7 @@ export function PressableScale({
       onPress={handlePress}
       disabled={disabled}
       hitSlop={hitSlop}
+      style={pressableStyle}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>
         {children}

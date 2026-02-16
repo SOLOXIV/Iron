@@ -1,4 +1,4 @@
-import React, { useRef, useCallback } from 'react';
+import React, { useRef, useCallback, useMemo } from 'react';
 import {
   Pressable,
   Text,
@@ -23,6 +23,13 @@ interface ButtonProps {
   textStyle?: TextStyle;
 }
 
+const OUTER_KEYS: (keyof ViewStyle)[] = [
+  'flex', 'flexGrow', 'flexShrink', 'flexBasis',
+  'alignSelf', 'margin', 'marginTop', 'marginBottom',
+  'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical',
+  'width', 'maxWidth', 'minWidth',
+];
+
 export function Button({
   title,
   onPress,
@@ -34,6 +41,23 @@ export function Button({
 }: ButtonProps) {
   const isDisabled = disabled || loading;
   const scale = useRef(new Animated.Value(1)).current;
+
+  const { outerStyle, innerStyle } = useMemo(() => {
+    if (!style) return { outerStyle: undefined, innerStyle: undefined };
+    const outer: Record<string, any> = {};
+    const inner: Record<string, any> = {};
+    for (const key of Object.keys(style) as (keyof ViewStyle)[]) {
+      if (OUTER_KEYS.includes(key)) {
+        outer[key] = (style as any)[key];
+      } else {
+        inner[key] = (style as any)[key];
+      }
+    }
+    return {
+      outerStyle: Object.keys(outer).length ? outer : undefined,
+      innerStyle: Object.keys(inner).length ? inner : undefined,
+    };
+  }, [style]);
 
   const handlePressIn = useCallback(() => {
     Animated.spring(scale, {
@@ -64,6 +88,7 @@ export function Button({
       onPressOut={handlePressOut}
       onPress={handlePress}
       disabled={isDisabled}
+      style={outerStyle}
     >
       <Animated.View
         style={[
@@ -73,7 +98,7 @@ export function Button({
           variant === 'text' && styles.textVariant,
           isDisabled && styles.disabled,
           { transform: [{ scale }] },
-          style,
+          innerStyle,
         ]}
       >
         {loading ? (

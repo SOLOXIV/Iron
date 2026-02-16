@@ -341,7 +341,7 @@ function PrayerCard({
           />
           <View style={styles.secondaryActions}>
             <Button
-              title="Voice"
+              title="Send a Voice Prayer"
               onPress={handleVoicePrayer}
               variant="secondary"
               style={styles.secondaryBtn}
@@ -349,9 +349,9 @@ function PrayerCard({
             />
             <Button
               title="Comments"
-              variant="text"
+              variant="secondary"
               onPress={() => (navigation.getParent() as any)?.navigate('PrayerRequestDetail', { requestId: item.id, ownerId: item.owner_id })}
-              style={styles.secondaryBtn}
+              style={styles.commentsBtn}
               textStyle={styles.secondaryBtnText}
             />
           </View>
@@ -381,7 +381,7 @@ const styles = StyleSheet.create({
   footerLoader: { paddingVertical: spacing.md, alignItems: 'center' },
   prayerCardBox: {
     marginBottom: spacing.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
     borderWidth: 1,
     borderColor: colors.prayerCardBorderGlass,
     borderRadius: radii.lg,
@@ -440,12 +440,20 @@ const styles = StyleSheet.create({
   },
   secondaryActions: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    alignItems: 'center',
   },
   secondaryBtn: {
     flex: 1,
     minHeight: 40,
     paddingVertical: spacing.sm,
+    marginRight: spacing.sm,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  commentsBtn: {
+    minHeight: 40,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
     shadowOpacity: 0,
     elevation: 0,
   },

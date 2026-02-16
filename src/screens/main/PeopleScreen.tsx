@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, FlatList, ImageBackground, Alert } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 
 const BACKGROUND_IMAGE = require('../../../Iron Background.png');
 import { useNavigation } from '@react-navigation/native';
@@ -10,6 +11,7 @@ import { useConnections } from '../../hooks/useConnections';
 import { useActivePrayerRequestsForOwners } from '../../hooks/usePrayerRequests';
 import { useRespondToConnectionRequest, useRemoveConnection } from '../../hooks/useConnections';
 import { Card, EmptyState, Button, AnimatedListItem, PressableScale } from '../../components';
+import { useToast } from '../../context/ToastContext';
 import { colors, typography, spacing, radii, shadows } from '../../theme';
 import type { ConnectionWithProfile } from '../../types/database';
 
@@ -21,6 +23,7 @@ export function PeopleScreen() {
   const { data: connections = [], isLoading } = useConnections(userId);
   const respond = useRespondToConnectionRequest();
   const removeConnection = useRemoveConnection();
+  const { show } = useToast();
 
   const accepted = connections.filter((c) => c.status === 'accepted');
   const pendingIncoming = connections.filter((c) => c.status === 'pending' && c.recipient_id === userId);
@@ -34,17 +37,39 @@ export function PeopleScreen() {
     navigation.getParent()?.navigate('PersonPray', { person });
   };
 
-  const handleRemoveConnection = (item: ConnectionWithProfile) => {
+  const handleMoreMenu = (item: ConnectionWithProfile) => {
+    const fullName = `${item.other.first_name} ${item.other.last_name}`;
+    const username = item.other.username;
     Alert.alert(
-      'Remove connection',
-      `Remove ${item.other.first_name} ${item.other.last_name} from your community?`,
+      fullName,
+      undefined,
       [
-        { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => removeConnection.mutate(item.id),
+          text: `Copy username (@${username})`,
+          onPress: async () => {
+            await Clipboard.setStringAsync(username);
+            show('Username copied', 'success');
+          },
         },
+        {
+          text: 'Remove connection',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              'Remove connection',
+              `Remove ${fullName} from your community?`,
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Remove',
+                  style: 'destructive',
+                  onPress: () => removeConnection.mutate(item.id),
+                },
+              ]
+            );
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
       ]
     );
   };
@@ -54,7 +79,7 @@ export function PeopleScreen() {
     return (
       <AnimatedListItem index={index}>
         <Card style={styles.connectionCard}>
-          <PressableScale onPress={() => openPerson(item.other)} style={styles.connectionTap}>
+          <PressableScale onPress={() => openPerson(item.other)} pressableStyle={styles.connectionTapOuter} style={styles.connectionTap}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>
                 {item.other.first_name.charAt(0)}{item.other.last_name.charAt(0)}
@@ -62,16 +87,17 @@ export function PeopleScreen() {
             </View>
             <View style={styles.rowText}>
               <Text style={styles.name}>{item.other.first_name} {item.other.last_name}</Text>
+              <Text style={styles.username}>@{item.other.username}</Text>
               <Text style={styles.meta}>{count} active request{count !== 1 ? 's' : ''}</Text>
             </View>
           </PressableScale>
           <PressableScale
-            onPress={() => handleRemoveConnection(item)}
+            onPress={() => handleMoreMenu(item)}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            activeScale={0.92}
+            activeScale={0.88}
           >
-            <View style={styles.removeBtn}>
-              <Text style={styles.removeBtnText}>Remove</Text>
+            <View style={styles.moreBtn}>
+              <Text style={styles.moreBtnText}>···</Text>
             </View>
           </PressableScale>
         </Card>
@@ -109,7 +135,7 @@ export function PeopleScreen() {
                       </View>
                       <View style={styles.rowText}>
                         <Text style={styles.name}>{c.other.first_name} {c.other.last_name}</Text>
-                        <Text style={styles.meta}>@{c.other.username}</Text>
+                        <Text style={styles.username}>@{c.other.username}</Text>
                       </View>
                     </View>
                     <View style={styles.actions}>
@@ -136,7 +162,7 @@ export function PeopleScreen() {
                       </View>
                       <View style={styles.rowText}>
                         <Text style={styles.name}>{c.other.first_name} {c.other.last_name}</Text>
-                        <Text style={styles.meta}>Pending</Text>
+                        <Text style={styles.username}>@{c.other.username} · Pending</Text>
                       </View>
                     </View>
                   </Card>
@@ -183,7 +209,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: spacing.sm + 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+    borderColor: colors.prayerCardBorderGlass,
     ...shadows.sm,
+  },
+  connectionTapOuter: {
+    flex: 1,
   },
   connectionTap: {
     flexDirection: 'row',
@@ -193,6 +224,8 @@ const styles = StyleSheet.create({
   pendingCard: {
     marginBottom: spacing.sm + 4,
     marginHorizontal: spacing.lg,
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+    borderColor: colors.prayerCardBorderGlass,
   },
   pendingRow: {
     flexDirection: 'row',
@@ -220,6 +253,11 @@ const styles = StyleSheet.create({
     fontWeight: typography.weights.semibold,
     color: colors.text,
   },
+  username: {
+    fontSize: typography.sizes.xs,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
   meta: {
     fontSize: typography.sizes.sm,
     color: colors.textSecondary,
@@ -235,17 +273,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 4,
     flex: 1,
   },
-  removeBtn: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm + 4,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+  moreBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceSubtle,
   },
-  removeBtnText: {
-    fontSize: typography.sizes.xs,
+  moreBtnText: {
+    fontSize: typography.sizes.lg,
     color: colors.textSecondary,
-    fontWeight: typography.weights.medium,
+    fontWeight: typography.weights.bold,
+    lineHeight: 20,
+    letterSpacing: 1,
   },
 });
