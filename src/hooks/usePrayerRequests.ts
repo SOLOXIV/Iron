@@ -119,6 +119,34 @@ export function useCreatePrayerRequest() {
   });
 }
 
+export function useUpdatePrayerRequestVisibility() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      requestId: string;
+      visibility_type: 'all' | 'selected' | 'flock';
+      visible_to_user_ids?: string[];
+      visible_to_flock_ids?: string[];
+    }) => {
+      const { requestId, visibility_type, visible_to_user_ids = [], visible_to_flock_ids = [] } = payload;
+      const { error } = await supabase.rpc('update_prayer_request_visibility', {
+        p_request_id: requestId,
+        p_visibility_type: visibility_type,
+        p_visible_to_user_ids: visibility_type === 'selected' ? visible_to_user_ids : [],
+        p_visible_to_flock_ids: visibility_type === 'flock' ? visible_to_flock_ids : [],
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['prayer-requests'] });
+      qc.invalidateQueries({ queryKey: ['prayer-requests-mine'] });
+      qc.invalidateQueries({ queryKey: ['prayer-request'] });
+      qc.invalidateQueries({ queryKey: ['home-feed'] });
+      qc.invalidateQueries({ queryKey: ['home-feed-infinite'] });
+    },
+  });
+}
+
 export function useUpdatePrayerRequest() {
   const qc = useQueryClient();
   return useMutation({

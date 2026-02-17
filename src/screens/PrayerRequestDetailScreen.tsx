@@ -1,19 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../navigation/types';
 import { useAuth } from '../hooks/useAuth';
-import { useSinglePrayerRequest } from '../hooks/usePrayerRequests';
+import { useSinglePrayerRequest, useUpdatePrayerRequestVisibility } from '../hooks/usePrayerRequests';
 import { usePrayerEventsForRequest, useVoicePrayersForRequest, type VoicePrayerForRequest } from '../hooks/usePrayerEvents';
 import { useUpdatePrayerRequest } from '../hooks/usePrayerRequests';
 import { useCommentsForRequest, useAddComment } from '../hooks/useComments';
-import { Card, StatusPill, Button } from '../components';
+import { useAcceptedConnections } from '../hooks/useConnections';
+import { useMyFlocks } from '../hooks/useFlocks';
+import { Card, StatusPill, Button, Chip, PressableScale } from '../components';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { sendCommentNotification } from '../lib/notifications';
-import { colors, typography } from '../theme';
-import type { PrayerRequestStatus } from '../types/database';
+import { colors, typography, spacing, radii } from '../theme';
+import type { PrayerRequestStatus, PrayerRequestVisibility } from '../types/database';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'PrayerRequestDetail'>;
 
@@ -45,6 +47,44 @@ export function PrayerRequestDetailScreen() {
   }, [request?.status]);
 
   const canEdit = request && (request.owner_id === userId || request.created_by_id === userId);
+
+  /* ── Visibility editor ── */
+  const { data: connections = [] } = useAcceptedConnections(userId);
+  const { data: myFlocks = [] } = useMyFlocks(userId);
+  const activeFlocks = useMemo(() => myFlocks.filter((f) => f.my_status === 'active'), [myFlocks]);
+  const updateVisibility = useUpdatePrayerRequestVisibility();
+
+  const [visMode, setVisMode] = useState<PrayerRequestVisibility>('all');
+  const [visUserIds, setVisUserIds] = useState<string[]>([]);
+  const [visFlockIds, setVisFlockIds] = useState<string[]>([]);
+  const [visEditing, setVisEditing] = useState(false);
+
+  useEffect(() => {
+    if (request) setVisMode(request.visibility_type);
+  }, [request?.visibility_type]);
+
+  const toggleVisUser = useCallback((uid: string) => {
+    setVisUserIds((prev) => prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]);
+  }, []);
+  const toggleVisFlock = useCallback((fid: string) => {
+    setVisFlockIds((prev) => prev.includes(fid) ? prev.filter((id) => id !== fid) : [...prev, fid]);
+  }, []);
+
+  const saveVisibility = async () => {
+    if (!requestId) return;
+    try {
+      await updateVisibility.mutateAsync({
+        requestId,
+        visibility_type: visMode,
+        visible_to_user_ids: visUserIds,
+        visible_to_flock_ids: visFlockIds,
+      });
+      show('Visibility updated', 'success');
+      setVisEditing(false);
+    } catch {
+      show('Failed to update visibility', 'error');
+    }
+  };
 
   const setStatus = async (status: PrayerRequestStatus) => {
     if (!requestId) return;
@@ -132,6 +172,93 @@ export function PrayerRequestDetailScreen() {
             ))}
           </View>
           <Button title="Archive request" variant="secondary" onPress={archive} style={styles.archiveBtn} />
+
+          {/* ── Visibility editor ── */}
+          <Text style={styles.sectionTitle}>Visibility</Text>
+          {!visEditing ? (
+            <View style={styles.visibilitySummary}>
+              <Text style={styles.visibilitySummaryText}>
+                {request.visibility_type === 'all' && 'Visible to all connections'}
+                {request.visibility_type === 'selected' && 'Visible to selected people'}
+                {request.visibility_type === 'flock' && 'Visible to specific flocks'}
+              </Text>
+              <Button
+                title="Edit"
+                variant="text"
+                onPress={() => {
+                  setVisMode(request.visibility_type);
+                  setVisUserIds([]);
+                  setVisFlockIds([]);
+                  setVisEditing(true);
+                }}
+                style={styles.editVisBtn}
+              />
+            </View>
+          ) : (
+            <View style={styles.visibilityEditor}>
+              <View style={styles.visChipRow}>
+                <Chip label="All connections" active={visMode === 'all'} onPress={() => setVisMode('all')} />
+                <Chip label="Select people" active={visMode === 'selected'} onPress={() => setVisMode('selected')} />
+                {activeFlocks.length > 0 && (
+                  <Chip label="Specific flocks" active={visMode === 'flock'} onPress={() => setVisMode('flock')} />
+                )}
+              </View>
+
+              {visMode === 'selected' && connections.length > 0 && (
+                <View style={styles.visPickerList}>
+                  {connections.map((c) => {
+                    const selected = visUserIds.includes(c.other.id);
+                    return (
+                      <PressableScale key={c.other.id} onPress={() => toggleVisUser(c.other.id)} activeScale={0.98}>
+                        <View style={[styles.visPickerItem, selected && styles.visPickerItemActive]}>
+                          <Text style={styles.visPickerItemText}>{c.other.first_name} {c.other.last_name}</Text>
+                          <Text style={styles.visPickerCheck}>{selected ? '✓' : ''}</Text>
+                        </View>
+                      </PressableScale>
+                    );
+                  })}
+                </View>
+              )}
+
+              {visMode === 'flock' && (
+                <View style={styles.visPickerList}>
+                  {activeFlocks.map((f) => {
+                    const selected = visFlockIds.includes(f.id);
+                    return (
+                      <PressableScale key={f.id} onPress={() => toggleVisFlock(f.id)} activeScale={0.98}>
+                        <View style={[styles.visPickerItem, selected && styles.visPickerItemActive]}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.visPickerItemText}>{f.name}</Text>
+                            <Text style={styles.visPickerMeta}>{f.member_count} member{f.member_count !== 1 ? 's' : ''}</Text>
+                          </View>
+                          <Text style={styles.visPickerCheck}>{selected ? '✓' : ''}</Text>
+                        </View>
+                      </PressableScale>
+                    );
+                  })}
+                </View>
+              )}
+
+              <View style={styles.visActions}>
+                <Button
+                  title="Save"
+                  onPress={saveVisibility}
+                  loading={updateVisibility.isPending}
+                  disabled={
+                    (visMode === 'selected' && visUserIds.length === 0) ||
+                    (visMode === 'flock' && visFlockIds.length === 0)
+                  }
+                  style={styles.visSaveBtn}
+                />
+                <Button
+                  title="Cancel"
+                  variant="secondary"
+                  onPress={() => setVisEditing(false)}
+                  style={styles.visCancelBtn}
+                />
+              </View>
+            </View>
+          )}
         </>
       )}
 
@@ -275,4 +402,68 @@ const styles = StyleSheet.create({
   playBtn: { marginTop: 8, paddingVertical: 8, alignItems: 'center' },
   playBtnText: { fontSize: typography.sizes.sm, color: colors.primary, fontWeight: typography.weights.medium },
   muted: { fontSize: typography.sizes.base, color: colors.textMuted },
+  /* ── Visibility ── */
+  visibilitySummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  visibilitySummaryText: {
+    fontSize: typography.sizes.base,
+    color: colors.textSecondary,
+  },
+  editVisBtn: { paddingHorizontal: 8, paddingVertical: 4 },
+  visibilityEditor: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  visChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  visPickerList: {
+    marginBottom: spacing.sm,
+  },
+  visPickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md - 2,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm + 2,
+    marginBottom: spacing.sm,
+  },
+  visPickerItemActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surfaceSubtle,
+  },
+  visPickerItemText: {
+    fontSize: typography.sizes.base,
+    color: colors.text,
+  },
+  visPickerMeta: {
+    fontSize: typography.sizes.xs,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  visPickerCheck: {
+    fontSize: typography.sizes.base,
+    color: colors.primary,
+    fontWeight: typography.weights.semibold as any,
+  },
+  visActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  visSaveBtn: { flex: 1 },
+  visCancelBtn: { flex: 1 },
 });

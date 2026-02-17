@@ -14,18 +14,19 @@ ALTER TABLE prayer_requests ADD CONSTRAINT prayer_requests_visibility_type_check
 
 -- ============ FLOCK VISIBILITY JOIN TABLE ============
 
-CREATE TABLE prayer_request_visible_to_flocks (
+CREATE TABLE IF NOT EXISTS prayer_request_visible_to_flocks (
   prayer_request_id UUID NOT NULL REFERENCES prayer_requests(id) ON DELETE CASCADE,
   flock_id UUID NOT NULL REFERENCES flocks(id) ON DELETE CASCADE,
   PRIMARY KEY (prayer_request_id, flock_id)
 );
 
-CREATE INDEX idx_prvtf_flock ON prayer_request_visible_to_flocks(flock_id);
-CREATE INDEX idx_prvtf_request ON prayer_request_visible_to_flocks(prayer_request_id);
+CREATE INDEX IF NOT EXISTS idx_prvtf_flock ON prayer_request_visible_to_flocks(flock_id);
+CREATE INDEX IF NOT EXISTS idx_prvtf_request ON prayer_request_visible_to_flocks(prayer_request_id);
 
 ALTER TABLE prayer_request_visible_to_flocks ENABLE ROW LEVEL SECURITY;
 
 -- SELECT: owner of the request, or active member of the referenced flock
+DROP POLICY IF EXISTS "prvtf_select" ON prayer_request_visible_to_flocks;
 CREATE POLICY "prvtf_select" ON prayer_request_visible_to_flocks FOR SELECT
   USING (
     EXISTS (
@@ -38,6 +39,7 @@ CREATE POLICY "prvtf_select" ON prayer_request_visible_to_flocks FOR SELECT
 
 -- INSERT: only via SECURITY DEFINER RPC (create_prayer_request)
 -- We still need a policy for the RPC to work; allow creator of the request
+DROP POLICY IF EXISTS "prvtf_insert" ON prayer_request_visible_to_flocks;
 CREATE POLICY "prvtf_insert" ON prayer_request_visible_to_flocks FOR INSERT
   WITH CHECK (
     EXISTS (
