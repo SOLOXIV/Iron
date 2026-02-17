@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, ImageBackground, RefreshControl, Pressable } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, ImageBackground, RefreshControl, Pressable, Modal, TouchableOpacity, TouchableWithoutFeedback } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BACKGROUND_IMAGE = require('../../../Iron Background.png');
@@ -9,12 +9,12 @@ import type { MainStackParamList } from '../../navigation/types';
 import { useAuth } from '../../hooks/useAuth';
 import { useAcceptedConnections } from '../../hooks/useConnections';
 import { useHomeFeedInfinite } from '../../hooks/usePrayerRequests';
-import { useFlockMemberIdsForFeed } from '../../hooks/useFlocks';
+import { useFlockMemberIdsForFeed, useMyFlocks } from '../../hooks/useFlocks';
 import { supabase } from '../../lib/supabase';
 import { log as diag } from '../../lib/diagnostics';
 import { EmptyState, CardSkeleton, DebugPanel, AnimatedListItem, SegmentedControl } from '../../components';
 import { useToast } from '../../context/ToastContext';
-import { colors, typography, spacing } from '../../theme';
+import { colors, typography, spacing, radii, shadows } from '../../theme';
 import { groupPrayerRequests, type RecipientGroup } from '../../utils/groupPrayerRequests';
 import { PrayerStack } from '../../components/home/PrayerStack';
 
@@ -37,6 +37,9 @@ export function HomeScreen() {
     });
   }, []);
 
+  const [selectedFlockId, setSelectedFlockId] = useState<string | null>(null);
+  const [flockPickerOpen, setFlockPickerOpen] = useState(false);
+
   const handleScopeChange = useCallback((index: number) => {
     const next: FeedScope = index === 0 ? 'connections' : 'flocks';
     setScope(next);
@@ -57,11 +60,26 @@ export function HomeScreen() {
   );
 
   /* ── Flocks scope data ── */
+  const { data: myFlocks = [] } = useMyFlocks(userId);
+  const activeFlocks = useMemo(() => myFlocks.filter((f) => f.my_status === 'active'), [myFlocks]);
+
+  // Auto-select first flock when switching to flocks scope or when flocks load
+  useEffect(() => {
+    if (scope === 'flocks' && activeFlocks.length > 0 && !selectedFlockId) {
+      setSelectedFlockId(activeFlocks[0].id);
+    }
+  }, [scope, activeFlocks, selectedFlockId]);
+
+  const selectedFlock = useMemo(
+    () => activeFlocks.find((f) => f.id === selectedFlockId) ?? null,
+    [activeFlocks, selectedFlockId]
+  );
+
   const {
     data: flockMemberIds = [],
     isLoading: loadingFlockIds,
     refetch: refetchFlockIds,
-  } = useFlockMemberIdsForFeed(userId);
+  } = useFlockMemberIdsForFeed(userId, selectedFlockId);
 
   /* ── Choose which owner IDs to feed ── */
   const ownerIds = scope === 'connections' ? connectionOwnerIds : flockMemberIds;
@@ -152,7 +170,12 @@ export function HomeScreen() {
   const peopleCount = groups.length;
   const scopeIndex = scope === 'connections' ? 0 : 1;
 
-  /* ── Scope toggle bar ── */
+  const handleFlockSelect = useCallback((flockId: string) => {
+    setSelectedFlockId(flockId);
+    setFlockPickerOpen(false);
+  }, []);
+
+  /* ── Scope toggle bar + flock picker ── */
   const ScopeToggle = (
     <View style={styles.scopeBar}>
       <SegmentedControl
@@ -160,13 +183,73 @@ export function HomeScreen() {
         selectedIndex={scopeIndex}
         onChange={handleScopeChange}
       />
+      {scope === 'flocks' && activeFlocks.length > 1 && (
+        <Pressable
+          style={styles.flockPicker}
+          onPress={() => setFlockPickerOpen(true)}
+        >
+          <Text style={styles.flockPickerText} numberOfLines={1}>
+            {selectedFlock?.name ?? 'Select Flock'}
+          </Text>
+          <Text style={styles.flockPickerChevron}>▾</Text>
+        </Pressable>
+      )}
+      {scope === 'flocks' && activeFlocks.length === 1 && selectedFlock && (
+        <View style={styles.flockLabel}>
+          <Text style={styles.flockLabelText} numberOfLines={1}>{selectedFlock.name}</Text>
+        </View>
+      )}
     </View>
+  );
+
+  const FlockPickerModal = (
+    <Modal
+      visible={flockPickerOpen}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setFlockPickerOpen(false)}
+    >
+      <TouchableWithoutFeedback onPress={() => setFlockPickerOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <TouchableWithoutFeedback>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Select Flock</Text>
+              {activeFlocks.map((f) => (
+                <TouchableOpacity
+                  key={f.id}
+                  style={[
+                    styles.modalOption,
+                    f.id === selectedFlockId && styles.modalOptionSelected,
+                  ]}
+                  onPress={() => handleFlockSelect(f.id)}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      styles.modalOptionText,
+                      f.id === selectedFlockId && styles.modalOptionTextSelected,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {f.name}
+                  </Text>
+                  <Text style={styles.modalOptionMeta}>
+                    {f.member_count} member{f.member_count !== 1 ? 's' : ''}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </TouchableWithoutFeedback>
+        </View>
+      </TouchableWithoutFeedback>
+    </Modal>
   );
 
   if (loading) {
     return (
       <View style={styles.bgWrap}>
         <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          {FlockPickerModal}
           <DebugPanel
             visible={showDebug}
             onClose={() => setShowDebug(false)}
@@ -190,6 +273,7 @@ export function HomeScreen() {
     return (
       <View style={styles.bgWrap}>
         <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          {FlockPickerModal}
           <DebugPanel
             visible={showDebug}
             onClose={() => setShowDebug(false)}
@@ -224,6 +308,7 @@ export function HomeScreen() {
     return (
       <View style={styles.bgWrap}>
         <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          {FlockPickerModal}
           <View style={[styles.container, styles.containerTopPadding]}>
             {ScopeToggle}
             <EmptyState
@@ -246,6 +331,7 @@ export function HomeScreen() {
     return (
       <View style={styles.bgWrap}>
         <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+          {FlockPickerModal}
           <View style={styles.container}>
             {ScopeToggle}
             <Text style={styles.subheader}>0 people are counting on your prayers today.</Text>
@@ -264,6 +350,7 @@ export function HomeScreen() {
   return (
     <View style={styles.bgWrap}>
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
+        {FlockPickerModal}
         <View style={styles.container}>
           {ScopeToggle}
           <Text style={styles.subheader}>
@@ -331,4 +418,86 @@ const styles = StyleSheet.create({
   footerLoader: { paddingVertical: spacing.md, alignItems: 'center' },
   debugTrigger: { padding: spacing.md, alignItems: 'center' },
   debugHint: { fontSize: typography.sizes.sm, color: colors.textMuted },
+  /* ── Flock picker ── */
+  flockPicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.sm + 4,
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadows.sm,
+  },
+  flockPickerText: {
+    fontSize: typography.sizes.base,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
+    flex: 1,
+  },
+  flockPickerChevron: {
+    fontSize: typography.sizes.base,
+    color: colors.textMuted,
+    marginLeft: spacing.sm,
+  },
+  flockLabel: {
+    marginTop: spacing.sm + 4,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.65)',
+    borderRadius: radii.md,
+  },
+  flockLabelText: {
+    fontSize: typography.sizes.base,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
+  },
+  /* ── Flock picker modal ── */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+  },
+  modalContent: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: colors.background,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    ...shadows.lg,
+  },
+  modalTitle: {
+    fontSize: typography.sizes.lg,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+    marginBottom: spacing.md,
+  },
+  modalOption: {
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    marginBottom: spacing.xs,
+  },
+  modalOptionSelected: {
+    backgroundColor: colors.surfaceSubtle,
+  },
+  modalOptionText: {
+    fontSize: typography.sizes.base,
+    fontWeight: typography.weights.medium,
+    color: colors.text,
+  },
+  modalOptionTextSelected: {
+    fontWeight: typography.weights.bold,
+    color: colors.primary,
+  },
+  modalOptionMeta: {
+    fontSize: typography.sizes.xs,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
 });

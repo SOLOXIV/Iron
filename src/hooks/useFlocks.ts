@@ -125,26 +125,31 @@ export function useFlockPendingRequests(flockId: string | undefined) {
 }
 
 /**
- * Get all active member user IDs across all of the current user's active flocks.
- * Used for the "Flocks" scope on the home feed.
+ * Get active member user IDs for the home feed.
+ * If `flockId` is provided, only returns members of that flock.
+ * Otherwise returns members across all of the user's active flocks.
  */
-export function useFlockMemberIdsForFeed(userId: string | undefined) {
+export function useFlockMemberIdsForFeed(userId: string | undefined, flockId?: string | null) {
   return useQuery({
-    queryKey: ['flock-feed-member-ids', userId],
+    queryKey: ['flock-feed-member-ids', userId, flockId ?? 'all'],
     queryFn: async (): Promise<string[]> => {
       if (!userId) return [];
-      // Step 1: get flock IDs where I'm active
-      const { data: myFlocks, error: e1 } = await supabase
-        .from('flock_members')
-        .select('flock_id')
-        .eq('user_id', userId)
-        .eq('status', 'active');
-      if (e1) throw e1;
-      if (!myFlocks || myFlocks.length === 0) return [];
 
-      const flockIds = myFlocks.map((f) => f.flock_id);
+      let flockIds: string[];
 
-      // Step 2: get all active members in those flocks
+      if (flockId) {
+        flockIds = [flockId];
+      } else {
+        const { data: myFlocks, error: e1 } = await supabase
+          .from('flock_members')
+          .select('flock_id')
+          .eq('user_id', userId)
+          .eq('status', 'active');
+        if (e1) throw e1;
+        if (!myFlocks || myFlocks.length === 0) return [];
+        flockIds = myFlocks.map((f) => f.flock_id);
+      }
+
       const { data: members, error: e2 } = await supabase
         .from('flock_members')
         .select('user_id')
@@ -152,7 +157,6 @@ export function useFlockMemberIdsForFeed(userId: string | undefined) {
         .eq('status', 'active');
       if (e2) throw e2;
 
-      // Deduplicate, remove self
       const ids = new Set((members ?? []).map((m) => m.user_id));
       ids.delete(userId);
       return [...ids];

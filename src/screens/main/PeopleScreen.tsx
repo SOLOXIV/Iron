@@ -109,7 +109,6 @@ export function PeopleScreen() {
             />
             <Button
               title="Join Flock"
-              variant="secondary"
               onPress={() => navigation.getParent()?.navigate('JoinFlock')}
               style={styles.flockActionBtn}
             />
