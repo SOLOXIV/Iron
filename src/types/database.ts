@@ -95,6 +95,40 @@ export interface Donation {
   created_at: string;
 }
 
+// ============ FLOCKS ============
+
+export type FlockMemberRole = 'admin' | 'member';
+export type FlockMemberStatus = 'pending' | 'active' | 'rejected' | 'removed';
+
+export interface Flock {
+  id: string;
+  name: string;
+  description: string | null;
+  join_code: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FlockMember {
+  flock_id: string;
+  user_id: string;
+  role: FlockMemberRole;
+  status: FlockMemberStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FlockMemberWithProfile extends FlockMember {
+  profile: ProfilePublic;
+}
+
+export interface FlockWithMeta extends Flock {
+  member_count: number;
+  my_role?: FlockMemberRole;
+  my_status?: FlockMemberStatus;
+}
+
 // With relations for UI
 export interface ConnectionWithProfile extends Connection {
   other: ProfilePublic;

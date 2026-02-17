@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, ImageBackground, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ImageBackground, Alert } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 
 const BACKGROUND_IMAGE = require('../../../Iron Background.png');
@@ -10,10 +10,11 @@ import { useAuth } from '../../hooks/useAuth';
 import { useConnections } from '../../hooks/useConnections';
 import { useActivePrayerRequestsForOwners } from '../../hooks/usePrayerRequests';
 import { useRespondToConnectionRequest, useRemoveConnection } from '../../hooks/useConnections';
+import { useMyFlocks } from '../../hooks/useFlocks';
 import { Card, EmptyState, Button, AnimatedListItem, PressableScale } from '../../components';
 import { useToast } from '../../context/ToastContext';
 import { colors, typography, spacing, radii, shadows } from '../../theme';
-import type { ConnectionWithProfile } from '../../types/database';
+import type { ConnectionWithProfile, FlockWithMeta } from '../../types/database';
 
 type Nav = NativeStackNavigationProp<MainStackParamList, 'MainTabs'>;
 
@@ -24,6 +25,7 @@ export function PeopleScreen() {
   const respond = useRespondToConnectionRequest();
   const removeConnection = useRemoveConnection();
   const { show } = useToast();
+  const { data: flocks = [] } = useMyFlocks(userId);
 
   const accepted = connections.filter((c) => c.status === 'accepted');
   const pendingIncoming = connections.filter((c) => c.status === 'pending' && c.recipient_id === userId);
@@ -33,8 +35,15 @@ export function PeopleScreen() {
   const countByOwner: Record<string, number> = {};
   requestsByOwners.forEach((r) => { countByOwner[r.owner_id] = (countByOwner[r.owner_id] ?? 0) + 1; });
 
+  const activeFlocks = flocks.filter((f) => f.my_status === 'active');
+  const pendingFlocks = flocks.filter((f) => f.my_status === 'pending');
+
   const openPerson = (person: ConnectionWithProfile['other']) => {
     navigation.getParent()?.navigate('PersonPray', { person });
+  };
+
+  const openFlock = (flock: FlockWithMeta) => {
+    navigation.getParent()?.navigate('FlockDetail', { flockId: flock.id });
   };
 
   const handleMoreMenu = (item: ConnectionWithProfile) => {
@@ -74,43 +83,12 @@ export function PeopleScreen() {
     );
   };
 
-  const renderConnection = (item: ConnectionWithProfile, index: number) => {
-    const count = countByOwner[item.other.id] ?? 0;
-    return (
-      <AnimatedListItem index={index}>
-        <Card style={styles.connectionCard}>
-          <PressableScale onPress={() => openPerson(item.other)} pressableStyle={styles.connectionTapOuter} style={styles.connectionTap}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {item.other.first_name.charAt(0)}{item.other.last_name.charAt(0)}
-              </Text>
-            </View>
-            <View style={styles.rowText}>
-              <Text style={styles.name}>{item.other.first_name} {item.other.last_name}</Text>
-              <Text style={styles.username}>@{item.other.username}</Text>
-              <Text style={styles.meta}>{count} active request{count !== 1 ? 's' : ''}</Text>
-            </View>
-          </PressableScale>
-          <PressableScale
-            onPress={() => handleMoreMenu(item)}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            activeScale={0.88}
-          >
-            <View style={styles.moreBtn}>
-              <Text style={styles.moreBtnText}>···</Text>
-            </View>
-          </PressableScale>
-        </Card>
-      </AnimatedListItem>
-    );
-  };
-
   if (isLoading) {
     return (
       <View style={styles.bgWrap}>
         <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
           <View style={styles.container}>
-            <EmptyState title="Loading…" message="" />
+            <EmptyState title="Loading..." message="" />
           </View>
         </ImageBackground>
       </View>
@@ -120,7 +98,74 @@ export function PeopleScreen() {
   return (
     <View style={styles.bgWrap}>
       <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
-        <View style={styles.container}>
+        <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+          {/* ── Flocks ── */}
+          <Text style={styles.sectionTitle}>Flocks</Text>
+          <View style={styles.flockActions}>
+            <Button
+              title="Create Flock"
+              onPress={() => navigation.getParent()?.navigate('CreateFlock')}
+              style={styles.flockActionBtn}
+            />
+            <Button
+              title="Join Flock"
+              variant="secondary"
+              onPress={() => navigation.getParent()?.navigate('JoinFlock')}
+              style={styles.flockActionBtn}
+            />
+          </View>
+
+          {pendingFlocks.length > 0 && (
+            <>
+              {pendingFlocks.map((f, i) => (
+                <AnimatedListItem key={f.id} index={i}>
+                  <Card style={styles.flockCard}>
+                    <View style={styles.flockRow}>
+                      <View style={styles.flockIcon}>
+                        <Text style={styles.flockIconText}>F</Text>
+                      </View>
+                      <View style={styles.rowText}>
+                        <Text style={styles.name}>{f.name}</Text>
+                        <Text style={styles.flockMeta}>Pending approval</Text>
+                      </View>
+                    </View>
+                  </Card>
+                </AnimatedListItem>
+              ))}
+            </>
+          )}
+
+          {activeFlocks.length === 0 ? (
+            <View style={styles.emptyFlocks}>
+              <Text style={styles.emptyFlocksText}>No flocks yet. Create one or join with a code.</Text>
+            </View>
+          ) : (
+            activeFlocks.map((f, i) => (
+              <AnimatedListItem key={f.id} index={i}>
+                <PressableScale onPress={() => openFlock(f)}>
+                  <Card style={styles.flockCard}>
+                    <View style={styles.flockRow}>
+                      <View style={styles.flockIcon}>
+                        <Text style={styles.flockIconText}>F</Text>
+                      </View>
+                      <View style={styles.rowText}>
+                        <Text style={styles.name}>{f.name}</Text>
+                        <Text style={styles.flockMeta}>
+                          {f.member_count} member{f.member_count !== 1 ? 's' : ''}
+                          {f.my_role === 'admin' ? ' · Admin' : ''}
+                        </Text>
+                      </View>
+                      <View style={styles.chevron}>
+                        <Text style={styles.chevronText}>›</Text>
+                      </View>
+                    </View>
+                  </Card>
+                </PressableScale>
+              </AnimatedListItem>
+            ))
+          )}
+
+          {/* ── Pending connection requests ── */}
           {pendingIncoming.length > 0 && (
             <>
               <Text style={styles.sectionTitle}>Pending requests</Text>
@@ -171,19 +216,43 @@ export function PeopleScreen() {
             </>
           )}
 
+          {/* ── Connections ── */}
           <Text style={styles.sectionTitle}>Connections</Text>
           {accepted.length === 0 ? (
             <EmptyState title="No connections yet" message="Tap + to add someone." actionLabel="Add someone" onAction={() => navigation.getParent()?.navigate('AddPeople')} />
           ) : (
-            <FlatList
-              data={accepted}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item, index }) => renderConnection(item, index)}
-              contentContainerStyle={styles.list}
-              ListEmptyComponent={null}
-            />
+            accepted.map((item, index) => {
+              const count = countByOwner[item.other.id] ?? 0;
+              return (
+                <AnimatedListItem key={item.id} index={index}>
+                  <Card style={styles.connectionCard}>
+                    <PressableScale onPress={() => openPerson(item.other)} pressableStyle={styles.connectionTapOuter} style={styles.connectionTap}>
+                      <View style={styles.avatar}>
+                        <Text style={styles.avatarText}>
+                          {item.other.first_name.charAt(0)}{item.other.last_name.charAt(0)}
+                        </Text>
+                      </View>
+                      <View style={styles.rowText}>
+                        <Text style={styles.name}>{item.other.first_name} {item.other.last_name}</Text>
+                        <Text style={styles.username}>@{item.other.username}</Text>
+                        <Text style={styles.meta}>{count} active request{count !== 1 ? 's' : ''}</Text>
+                      </View>
+                    </PressableScale>
+                    <PressableScale
+                      onPress={() => handleMoreMenu(item)}
+                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                      activeScale={0.88}
+                    >
+                      <View style={styles.moreBtn}>
+                        <Text style={styles.moreBtnText}>···</Text>
+                      </View>
+                    </PressableScale>
+                  </Card>
+                </AnimatedListItem>
+              );
+            })
           )}
-        </View>
+        </ScrollView>
       </ImageBackground>
     </View>
   );
@@ -194,6 +263,7 @@ const styles = StyleSheet.create({
   background: { flex: 1 },
   bgImage: { opacity: 0.12 },
   container: { flex: 1 },
+  scrollContent: { paddingBottom: spacing.xxl },
   sectionTitle: {
     fontSize: typography.sizes.xs,
     fontWeight: typography.weights.bold,
@@ -204,11 +274,70 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
-  list: { paddingHorizontal: spacing.lg, paddingTop: 0, paddingBottom: spacing.xxl },
+  /* ── Flocks ── */
+  flockActions: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  flockActionBtn: {
+    flex: 1,
+    minHeight: 44,
+  },
+  flockCard: {
+    marginBottom: spacing.sm + 4,
+    marginHorizontal: spacing.lg,
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+    borderColor: colors.prayerCardBorderGlass,
+    ...shadows.sm,
+  },
+  flockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  flockIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    marginRight: spacing.sm + 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flockIconText: {
+    fontSize: typography.sizes.lg,
+    fontWeight: typography.weights.bold,
+    color: '#FFFFFF',
+  },
+  flockMeta: {
+    fontSize: typography.sizes.xs,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  chevron: {
+    marginLeft: spacing.sm,
+  },
+  chevronText: {
+    fontSize: 24,
+    color: colors.textMuted,
+    fontWeight: typography.weights.light,
+  },
+  emptyFlocks: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  emptyFlocksText: {
+    fontSize: typography.sizes.sm,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  /* ── Connections ── */
   connectionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: spacing.sm + 4,
+    marginHorizontal: spacing.lg,
     backgroundColor: 'rgba(255, 255, 255, 0.55)',
     borderColor: colors.prayerCardBorderGlass,
     ...shadows.sm,

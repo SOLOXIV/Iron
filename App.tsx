@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import React, { useEffect, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
@@ -85,22 +86,24 @@ function PushRegistration() {
 
 export default function App() {
   return (
-    <AppErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <ToastProvider>
-          <ConfigGuard>
-            <AuthProvider>
-              <NavigationContainer>
-                <AppStateRefetch />
-                <SignInQueryInvalidate />
-                <PushRegistration />
-                <RootNavigator />
-              </NavigationContainer>
-            </AuthProvider>
-          </ConfigGuard>
-        </ToastProvider>
-      </QueryClientProvider>
-      <StatusBar style="dark" />
-    </AppErrorBoundary>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AppErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>
+            <ConfigGuard>
+              <AuthProvider>
+                <NavigationContainer>
+                  <AppStateRefetch />
+                  <SignInQueryInvalidate />
+                  <PushRegistration />
+                  <RootNavigator />
+                </NavigationContainer>
+              </AuthProvider>
+            </ConfigGuard>
+          </ToastProvider>
+        </QueryClientProvider>
+        <StatusBar style="dark" />
+      </AppErrorBoundary>
+    </GestureHandlerRootView>
   );
 }

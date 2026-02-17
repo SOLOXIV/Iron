@@ -33,6 +33,9 @@ export type MainStackParamList = {
   };
   AddPeople: undefined;
   PrayerRequestDetail: { requestId: string; ownerId: string };
+  CreateFlock: undefined;
+  JoinFlock: undefined;
+  FlockDetail: { flockId: string };
 };
 
 export type AuthStackScreenProps<T extends keyof AuthStackParamList> = NativeStackScreenProps<

@@ -8,6 +8,9 @@ import { PersonPrayScreen } from '../screens/PersonPrayScreen';
 import { VoicePrayerScreen } from '../screens/VoicePrayerScreen';
 import { AddPeopleScreen } from '../screens/AddPeopleScreen';
 import { PrayerRequestDetailScreen } from '../screens/PrayerRequestDetailScreen';
+import { CreateFlockScreen } from '../screens/CreateFlockScreen';
+import { JoinFlockScreen } from '../screens/JoinFlockScreen';
+import { FlockDetailScreen } from '../screens/FlockDetailScreen';
 import { applyDailyReminderSettings } from '../lib/dailyReminder';
 import { colors, typography } from '../theme';
 
@@ -43,6 +46,9 @@ export function MainStackNavigator() {
       <Stack.Screen name="VoicePrayer" component={VoicePrayerScreen} options={{ title: 'Voice prayer' }} />
       <Stack.Screen name="AddPeople" component={AddPeopleScreen} options={{ title: 'Add someone' }} />
       <Stack.Screen name="PrayerRequestDetail" component={PrayerRequestDetailScreen} options={{ title: 'Request' }} />
+      <Stack.Screen name="CreateFlock" component={CreateFlockScreen} options={{ title: 'Create Flock' }} />
+      <Stack.Screen name="JoinFlock" component={JoinFlockScreen} options={{ title: 'Join Flock' }} />
+      <Stack.Screen name="FlockDetail" component={FlockDetailScreen} options={{ title: 'Flock' }} />
     </Stack.Navigator>
   );
 }
