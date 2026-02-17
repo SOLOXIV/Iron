@@ -13,14 +13,17 @@ import {
   useDenyMember,
   useRemoveMember,
   useLeaveFlock,
+  useDeleteFlock,
 } from '../hooks/useFlocks';
 import { useToast } from '../context/ToastContext';
+import { useNavigation } from '@react-navigation/native';
 import { Button, Card, AnimatedListItem, PressableScale } from '../components';
 import { colors, typography, spacing, radii, shadows } from '../theme';
 import type { FlockMemberWithProfile } from '../types/database';
 
 export function FlockDetailScreen() {
   const route = useRoute<RouteProp<MainStackParamList, 'FlockDetail'>>();
+  const navigation = useNavigation();
   const { flockId } = route.params;
   const { userId } = useAuth();
   const { show } = useToast();
@@ -32,6 +35,7 @@ export function FlockDetailScreen() {
   const denyMember = useDenyMember();
   const removeMember = useRemoveMember();
   const leaveFlock = useLeaveFlock();
+  const deleteFlock = useDeleteFlock();
 
   const isAdmin = members.some((m) => m.user_id === userId && m.role === 'admin');
 
@@ -80,9 +84,36 @@ export function FlockDetailScreen() {
         text: 'Leave',
         style: 'destructive',
         onPress: () =>
-          leaveFlock.mutate({ flockId, userId }, { onSuccess: () => show('You left the flock', 'success') }),
+          leaveFlock.mutate({ flockId, userId }, {
+            onSuccess: () => {
+              show('You left the flock', 'success');
+              navigation.goBack();
+            },
+          }),
       },
     ]);
+  };
+
+  const handleDeleteFlock = () => {
+    Alert.alert(
+      'Delete flock',
+      'This will permanently delete the flock and remove all members. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () =>
+            deleteFlock.mutate({ flockId }, {
+              onSuccess: () => {
+                show('Flock deleted', 'success');
+                navigation.goBack();
+              },
+              onError: () => show('Failed to delete flock', 'error'),
+            }),
+        },
+      ]
+    );
   };
 
   if (loadingFlock || loadingMembers) {
@@ -183,15 +214,26 @@ export function FlockDetailScreen() {
           );
         }}
         ListFooterComponent={
-          !isAdmin ? (
-            <Button
-              title="Leave Flock"
-              variant="secondary"
-              onPress={handleLeave}
-              style={styles.leaveBtn}
-              textStyle={styles.leaveBtnText}
-            />
-          ) : null
+          <View>
+            {!isAdmin && (
+              <Button
+                title="Leave Flock"
+                variant="secondary"
+                onPress={handleLeave}
+                style={styles.leaveBtn}
+                textStyle={styles.leaveBtnText}
+              />
+            )}
+            {isAdmin && (
+              <Button
+                title="Delete Flock"
+                variant="secondary"
+                onPress={handleDeleteFlock}
+                style={styles.deleteBtn}
+                textStyle={styles.deleteBtnText}
+              />
+            )}
+          </View>
         }
       />
     </View>
@@ -312,6 +354,14 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   leaveBtnText: {
+    color: colors.error,
+  },
+  deleteBtn: {
+    marginTop: spacing.lg,
+    minHeight: 44,
+    borderColor: colors.error,
+  },
+  deleteBtnText: {
     color: colors.error,
   },
 });

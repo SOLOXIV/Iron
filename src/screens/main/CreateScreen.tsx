@@ -5,12 +5,13 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 import { useAuth } from '../../hooks/useAuth';
 import { useAcceptedConnections } from '../../hooks/useConnections';
+import { useMyFlocks } from '../../hooks/useFlocks';
 import { sendRequestCreatedNotification, sendNewPrayerRequestToConnections } from '../../lib/notifications';
 import { useCreatePrayerRequest, useMyPrayerRequestsInfinite } from '../../hooks/usePrayerRequests';
 import { Button, Input, Card, StatusPill, SegmentedControl, Chip, AnimatedListItem, PressableScale } from '../../components';
 import { useToast } from '../../context/ToastContext';
 import { colors, typography, spacing, radii, shadows } from '../../theme';
-import type { PrayerRequest } from '../../types/database';
+import type { PrayerRequest, FlockWithMeta } from '../../types/database';
 
 type Nav = NativeStackNavigationProp<MainStackParamList, 'MainTabs'>;
 
@@ -21,6 +22,8 @@ const PRESETS = [
 ];
 
 type ConnectionOther = { id: string; first_name: string; last_name: string };
+
+type VisibilityMode = 'all' | 'selected' | 'flock';
 
 interface CreateFormHeaderProps {
   forMe: boolean;
@@ -33,11 +36,13 @@ interface CreateFormHeaderProps {
   setPersonSearchQuery: (v: string) => void;
   personInputFocused: boolean;
   setPersonInputFocused: (v: boolean) => void;
-  visibilityAll: boolean;
-  setVisibilityAll: (v: boolean) => void;
-  onSelectAllFriends: () => void;
+  visibilityMode: VisibilityMode;
+  setVisibilityMode: (v: VisibilityMode) => void;
   visibleToUserIds: string[];
   toggleVisibleTo: (userId: string) => void;
+  visibleToFlockIds: string[];
+  toggleFlockVisibility: (flockId: string) => void;
+  activeFlocks: FlockWithMeta[];
   connections: { other: ConnectionOther }[];
   error: Record<string, string>;
   title: string;
@@ -61,11 +66,13 @@ function CreateFormHeader({
   setPersonSearchQuery,
   personInputFocused,
   setPersonInputFocused,
-  visibilityAll,
-  setVisibilityAll,
-  onSelectAllFriends,
+  visibilityMode,
+  setVisibilityMode,
   visibleToUserIds,
   toggleVisibleTo,
+  visibleToFlockIds,
+  toggleFlockVisibility,
+  activeFlocks,
   connections,
   error,
   title,
@@ -191,10 +198,18 @@ function CreateFormHeader({
         {forMe ? (
           <>
             <View style={styles.chipRow}>
-              <Chip label="All friends" active={visibilityAll} onPress={onSelectAllFriends} />
-              <Chip label="Select people" active={!visibilityAll} onPress={() => setVisibilityAll(false)} />
+              <Chip label="All friends" active={visibilityMode === 'all'} onPress={() => setVisibilityMode('all')} />
+              <Chip label="Select people" active={visibilityMode === 'selected'} onPress={() => setVisibilityMode('selected')} />
+              {activeFlocks.length > 0 && (
+                <Chip label="Specific flocks" active={visibilityMode === 'flock'} onPress={() => setVisibilityMode('flock')} />
+              )}
             </View>
-            {!visibilityAll && connections.length > 0 && (
+
+            {visibilityMode === 'all' && (
+              <Text style={styles.hint}>Visible to all your connections and flock members.</Text>
+            )}
+
+            {visibilityMode === 'selected' && connections.length > 0 && (
               <View style={styles.visibleToSection}>
                 <Text style={styles.hint}>Select who can see this request and receive a notification:</Text>
                 {connections.map((c) => {
@@ -213,6 +228,35 @@ function CreateFormHeader({
                   );
                 })}
                 {error.visibleTo ? <Text style={styles.errorText}>{error.visibleTo}</Text> : null}
+              </View>
+            )}
+
+            {visibilityMode === 'flock' && (
+              <View style={styles.visibleToSection}>
+                <Text style={styles.hint}>
+                  Select which flocks can see this request. Connections who are also flock members will see it on their connections feed too.
+                </Text>
+                {activeFlocks.map((f) => {
+                  const isSelected = visibleToFlockIds.includes(f.id);
+                  return (
+                    <PressableScale
+                      key={f.id}
+                      onPress={() => toggleFlockVisibility(f.id)}
+                      activeScale={0.98}
+                    >
+                      <View style={[styles.visibleToItem, isSelected && styles.visibleToItemActive]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.visibleToItemText}>{f.name}</Text>
+                          <Text style={styles.visibleToFlockMeta}>
+                            {f.member_count} member{f.member_count !== 1 ? 's' : ''}
+                          </Text>
+                        </View>
+                        <Text style={styles.visibleToItemCheck}>{isSelected ? '✓' : ''}</Text>
+                      </View>
+                    </PressableScale>
+                  );
+                })}
+                {error.visibleToFlocks ? <Text style={styles.errorText}>{error.visibleToFlocks}</Text> : null}
               </View>
             )}
           </>
@@ -236,6 +280,8 @@ export function CreateScreen() {
   const navigation = useNavigation<Nav>();
   const { userId, profile } = useAuth();
   const { data: connections = [] } = useAcceptedConnections(userId);
+  const { data: myFlocks = [] } = useMyFlocks(userId);
+  const activeFlocks = useMemo(() => myFlocks.filter((f) => f.my_status === 'active'), [myFlocks]);
   const { show } = useToast();
   const createRequest = useCreatePrayerRequest();
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useMyPrayerRequestsInfinite(userId);
@@ -247,13 +293,20 @@ export function CreateScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [presetIndex, setPresetIndex] = useState(0);
-  const [visibilityAll, setVisibilityAll] = useState(true);
+  const [visibilityMode, setVisibilityMode] = useState<VisibilityMode>('all');
   const [visibleToUserIds, setVisibleToUserIds] = useState<string[]>([]);
+  const [visibleToFlockIds, setVisibleToFlockIds] = useState<string[]>([]);
   const [error, setError] = useState<Record<string, string>>({});
 
   const toggleVisibleTo = useCallback((userId: string) => {
     setVisibleToUserIds((prev) =>
       prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  }, []);
+
+  const toggleFlockVisibility = useCallback((flockId: string) => {
+    setVisibleToFlockIds((prev) =>
+      prev.includes(flockId) ? prev.filter((id) => id !== flockId) : [...prev, flockId]
     );
   }, []);
 
@@ -275,7 +328,8 @@ export function CreateScreen() {
     const err: Record<string, string> = {};
     if (!title.trim()) err.title = 'Title is required';
     if (!forMe && !selectedUserId) err.owner = 'Select a friend';
-    if (forMe && !visibilityAll && visibleToUserIds.length === 0) err.visibleTo = 'Select at least one person';
+    if (forMe && visibilityMode === 'selected' && visibleToUserIds.length === 0) err.visibleTo = 'Select at least one person';
+    if (forMe && visibilityMode === 'flock' && visibleToFlockIds.length === 0) err.visibleToFlocks = 'Select at least one flock';
     setError(err);
     return Object.keys(err).length === 0;
   };
@@ -284,10 +338,11 @@ export function CreateScreen() {
     if (!validate() || !userId) return;
     const ownerId = forMe ? userId : selectedUserId!;
     try {
-      const visibility_type = forMe ? (visibilityAll ? 'all' : 'selected') : 'selected';
+      const visibility_type = forMe ? visibilityMode : 'selected';
       const visible_to_user_ids = forMe
-        ? (visibilityAll ? undefined : visibleToUserIds)
+        ? (visibilityMode === 'selected' ? visibleToUserIds : undefined)
         : [userId!, ownerId];
+      const visible_to_flock_ids = forMe && visibilityMode === 'flock' ? visibleToFlockIds : undefined;
 
       await createRequest.mutateAsync({
         owner_id: ownerId,
@@ -299,6 +354,7 @@ export function CreateScreen() {
         status: 'active',
         visibility_type,
         visible_to_user_ids,
+        visible_to_flock_ids,
       });
       if (ownerId !== userId) {
         const creatorName = profile ? `${profile.first_name} ${profile.last_name}` : 'Someone';
@@ -319,8 +375,9 @@ export function CreateScreen() {
       setDescription('');
       setSelectedUserId(null);
       setPersonSearchQuery('');
-      setVisibilityAll(true);
+      setVisibilityMode('all');
       setVisibleToUserIds([]);
+      setVisibleToFlockIds([]);
       setPresetIndex(0);
       setError({});
       const person = connections.find((c) => c.other.id === ownerId)?.other;
@@ -343,7 +400,7 @@ export function CreateScreen() {
     <CreateFormHeader
       forMe={forMe}
       setForMe={setForMe}
-      onSelectSomeoneElse={() => { setForMe(false); setVisibilityAll(true); setVisibleToUserIds([]); }}
+      onSelectSomeoneElse={() => { setForMe(false); setVisibilityMode('all'); setVisibleToUserIds([]); setVisibleToFlockIds([]); }}
       selectedUserId={selectedUserId}
       setSelectedUserId={setSelectedUserId}
       selectedPerson={selectedPerson}
@@ -351,11 +408,13 @@ export function CreateScreen() {
       setPersonSearchQuery={setPersonSearchQuery}
       personInputFocused={personInputFocused}
       setPersonInputFocused={setPersonInputFocused}
-      visibilityAll={visibilityAll}
-      setVisibilityAll={setVisibilityAll}
-      onSelectAllFriends={() => { setVisibilityAll(true); setVisibleToUserIds([]); }}
+      visibilityMode={visibilityMode}
+      setVisibilityMode={setVisibilityMode}
       visibleToUserIds={visibleToUserIds}
       toggleVisibleTo={toggleVisibleTo}
+      visibleToFlockIds={visibleToFlockIds}
+      toggleFlockVisibility={toggleFlockVisibility}
+      activeFlocks={activeFlocks}
       connections={connections}
       error={error}
       title={title}
@@ -496,6 +555,7 @@ const styles = StyleSheet.create({
   visibleToItemActive: { borderColor: colors.primary, backgroundColor: colors.surfaceSubtle },
   visibleToItemText: { fontSize: typography.sizes.base, color: colors.text },
   visibleToItemCheck: { fontSize: typography.sizes.base, color: colors.primary, fontWeight: typography.weights.semibold },
+  visibleToFlockMeta: { fontSize: typography.sizes.xs, color: colors.textMuted, marginTop: 1 },
   submit: { marginTop: spacing.sm, minHeight: 56 },
   listSectionTitleWrap: { alignItems: 'center', marginTop: spacing.lg, marginBottom: spacing.sm + 4 },
   listSectionTitle: { fontSize: typography.sizes.lg, fontWeight: typography.weights.bold, color: colors.text, letterSpacing: -0.2 },

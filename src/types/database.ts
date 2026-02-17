@@ -30,7 +30,7 @@ export interface Connection {
   updated_at: string;
 }
 
-export type PrayerRequestVisibility = 'all' | 'selected';
+export type PrayerRequestVisibility = 'all' | 'selected' | 'flock';
 
 export interface PrayerRequest {
   id: string;

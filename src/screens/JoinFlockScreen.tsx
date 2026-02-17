@@ -3,13 +3,14 @@ import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../hooks/useAuth';
 import { useJoinFlockByCode } from '../hooks/useFlocks';
+import { sendFlockJoinRequestNotification } from '../lib/notifications';
 import { useToast } from '../context/ToastContext';
 import { Button, Input } from '../components';
 import { colors, typography, spacing, radii } from '../theme';
 
 export function JoinFlockScreen() {
   const navigation = useNavigation();
-  const { userId } = useAuth();
+  const { userId, profile } = useAuth();
   const { show } = useToast();
   const joinFlock = useJoinFlockByCode();
 
@@ -26,6 +27,12 @@ export function JoinFlockScreen() {
     try {
       const result = await joinFlock.mutateAsync({ joinCode: trimmed, userId });
       setJoined({ name: result.flock.name });
+
+      const requesterName = profile ? `${profile.first_name} ${profile.last_name}` : 'Someone';
+      sendFlockJoinRequestNotification({
+        flockId: result.flock.id,
+        requesterName,
+      });
     } catch (e: any) {
       show(e.message || 'Failed to join flock', 'error');
     }

@@ -78,8 +78,9 @@ export function useCreatePrayerRequest() {
       start_date: string;
       end_date?: string | null;
       status?: PrayerRequestStatus;
-      visibility_type?: 'all' | 'selected';
+      visibility_type?: 'all' | 'selected' | 'flock';
       visible_to_user_ids?: string[];
+      visible_to_flock_ids?: string[];
     }) => {
       const {
         owner_id,
@@ -91,6 +92,7 @@ export function useCreatePrayerRequest() {
         status = 'active',
         visibility_type = 'all',
         visible_to_user_ids = [],
+        visible_to_flock_ids = [],
       } = payload;
       const { data, error } = await supabase.rpc('create_prayer_request', {
         p_owner_id: owner_id,
@@ -102,6 +104,7 @@ export function useCreatePrayerRequest() {
         p_status: status,
         p_visibility_type: visibility_type,
         p_visible_to_user_ids: visibility_type === 'selected' && visible_to_user_ids.length > 0 ? visible_to_user_ids : [],
+        p_visible_to_flock_ids: visibility_type === 'flock' && visible_to_flock_ids.length > 0 ? visible_to_flock_ids : [],
       });
       if (error) throw error;
       const row = Array.isArray(data) ? data[0] : data;

@@ -329,3 +329,21 @@ export function useLeaveFlock() {
     },
   });
 }
+
+/** Admin: delete an entire flock. CASCADE removes all members. */
+export function useDeleteFlock() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ flockId }: { flockId: string }) => {
+      const { error } = await supabase
+        .from('flocks')
+        .delete()
+        .eq('id', flockId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['my-flocks'] });
+      qc.invalidateQueries({ queryKey: ['flock-feed-member-ids'] });
+    },
+  });
+}

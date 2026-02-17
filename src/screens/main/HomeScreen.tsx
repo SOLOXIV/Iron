@@ -300,11 +300,10 @@ export function HomeScreen() {
     );
   }
 
-  const isEmpty =
-    (scope === 'connections' && !connections?.length) ||
-    (scope === 'flocks' && flockMemberIds.length === 0);
+  const noConnections = scope === 'connections' && !connections?.length;
+  const noFlocks = scope === 'flocks' && activeFlocks.length === 0;
 
-  if (isEmpty) {
+  if (noConnections || noFlocks) {
     return (
       <View style={styles.bgWrap}>
         <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
@@ -312,14 +311,14 @@ export function HomeScreen() {
           <View style={[styles.container, styles.containerTopPadding]}>
             {ScopeToggle}
             <EmptyState
-              title={scope === 'connections' ? 'No connections yet' : 'No flocks yet'}
+              title={noConnections ? 'No connections yet' : 'No flocks yet'}
               message={
-                scope === 'connections'
+                noConnections
                   ? 'Add someone to pray for and to pray for you.'
                   : 'Join or create a flock in the Community tab to see prayer requests here.'
               }
-              actionLabel={scope === 'connections' ? 'Add someone' : undefined}
-              onAction={scope === 'connections' ? openAddSomeone : undefined}
+              actionLabel={noConnections ? 'Add someone' : undefined}
+              onAction={noConnections ? openAddSomeone : undefined}
             />
           </View>
         </ImageBackground>
@@ -328,18 +327,27 @@ export function HomeScreen() {
   }
 
   if (feedItems.length === 0) {
+    const isFlocks = scope === 'flocks';
     return (
       <View style={styles.bgWrap}>
         <ImageBackground source={BACKGROUND_IMAGE} style={styles.background} resizeMode="cover" imageStyle={styles.bgImage}>
           {FlockPickerModal}
           <View style={styles.container}>
             {ScopeToggle}
-            <Text style={styles.subheader}>0 people are counting on your prayers today.</Text>
+            <Text style={styles.subheader}>
+              {isFlocks
+                ? `No prayer requests in ${selectedFlock?.name ?? 'this flock'} yet.`
+                : '0 people are counting on your prayers today.'}
+            </Text>
             <EmptyState
-              title="No active requests"
-              message="Ask for prayer or create a request for someone you're connected with."
-              actionLabel="Create request"
-              onAction={openCreateRequest}
+              title={isFlocks ? 'No active requests' : 'No active requests'}
+              message={
+                isFlocks
+                  ? 'When flock members create prayer requests visible to this flock, they\'ll appear here.'
+                  : 'Ask for prayer or create a request for someone you\'re connected with.'
+              }
+              actionLabel={isFlocks ? undefined : 'Create request'}
+              onAction={isFlocks ? undefined : openCreateRequest}
             />
           </View>
         </ImageBackground>
